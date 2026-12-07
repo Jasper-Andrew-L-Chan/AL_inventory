@@ -549,6 +549,8 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
   `;
 }
 
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnIdx, pageTxns, nowStr) {
   return `
     <div id="inOutLogsTabContainer">
@@ -606,6 +608,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
             <tr style="background: #f8fafc; color: var(--text-main); border-bottom: 2px solid var(--border-color);">
               <th style="width: 30px; background: #f8fafc; color: var(--text-muted);"></th>
               <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Date & Ref</th>
+              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Day</th>
               <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Customer / Barangay</th>
               <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
               <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
@@ -617,6 +620,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
             <tr style="background: #ffffff;">
               <td></td>
               <td><input type="text" id="txnSearchInput_date" placeholder="Search date..." value="${escapeHtml(txnSearchFilters.date || '')}" oninput="updateTxnFilter('date', this.value)" class="table-search-input" style="width: 100px;" /></td>
+              <td></td>
               <td><input type="text" id="txnSearchInput_customer" placeholder="Search customer / brgy..." value="${escapeHtml(txnSearchFilters.customer || '')}" oninput="updateTxnFilter('customer', this.value)" class="table-search-input" style="width: 135px;" /></td>
               <td><input type="text" id="txnSearchInput_receipt" placeholder="Search ref..." value="${escapeHtml(txnSearchFilters.receipt || '')}" oninput="updateTxnFilter('receipt', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td><input type="text" id="txnSearchInput_encoder" placeholder="Search encoder..." value="${escapeHtml(txnSearchFilters.encoder || '')}" oninput="updateTxnFilter('encoder', this.value)" class="table-search-input" style="width: 110px;" /></td>
@@ -634,7 +638,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           <tbody>
             ${totalTxnCount === 0 ? `
               <tr>
-                <td colspan="8" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+                <td colspan="9" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
                   <div style="margin-bottom: 0.5rem; display: flex; justify-content: center;">
                     <i data-lucide="refresh-cw" style="width: 36px; height: 36px; color: var(--border-color);"></i>
                   </div>
@@ -668,6 +672,12 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       <div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">
                         ${t.time || ''}
                       </div>
+                    </td>
+                    <td>
+                      <select class="day-select ${t.weekDay ? 'day-' + t.weekDay.toLowerCase() : ''}" onchange="handleTxnDayChange('${t.id}', this)" aria-label="Day of the week for receipt ${escapeHtml(t.receiptNo || '')}">
+                        <option value="">Select day</option>
+                        ${WEEK_DAYS.map(d => `<option class="day-${d.toLowerCase()}" value="${d}" ${t.weekDay === d ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}
+                      </select>
                     </td>
                     <td>
                       <div style="font-weight: 700; color: var(--brand-charcoal); font-size: 0.86rem;">
@@ -754,7 +764,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                   <!-- Expanded Details Row -->
                   ${isExpanded ? `
                     <tr style="background: #f8fafc;">
-                      <td colspan="8" style="padding: 1rem 1.5rem;">
+                      <td colspan="9" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
                             Transaction Breakdown: ${t.receiptNo} (${formatDateMMDDYY(t.date)} ${t.time})
@@ -857,7 +867,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           groupedHtml += `
                     <!-- Barangay Group Heading Banner -->
                     <tr class="brgy-group-header-row ${isUnspecified ? '' : 'brgy-active'}">
-                      <td colspan="8" style="padding: 0.65rem 1rem;">
+                      <td colspan="9" style="padding: 0.65rem 1rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <span class="brgy-group-icon">
@@ -2046,6 +2056,11 @@ window.handleRefundTxn = function (id) {
     window.pharmacyStore.refundTransaction(id, 'Void / Customer return');
     renderTransactionsView(document.getElementById('main-content'));
   }
+};
+
+window.handleTxnDayChange = function (txnId, select) {
+  select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
+  window.pharmacyStore.setTransactionDay(txnId, select.value);
 };
 
 window.exportTransactionsCSV = function () {

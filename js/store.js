@@ -871,6 +871,17 @@ class PharmacyStore {
     return updatedTxn;
   }
 
+  /** Save only the day-of-week label; stock is not touched. */
+  setTransactionDay(txnId, weekDay) {
+    const txns = this.getTransactions();
+    const txn = txns.find(t => t.id === txnId);
+    if (!txn) return null;
+    txn.weekDay = weekDay;
+    this.saveTransactions(txns);
+    this.enqueue({ type: 'txn.put', txn });
+    return txn;
+  }
+
   refundTransaction(txnId, reason = 'Void / Return') {
     const txns = this.getTransactions();
     const txn = txns.find(t => t.id === txnId);

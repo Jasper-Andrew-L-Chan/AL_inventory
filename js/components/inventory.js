@@ -313,6 +313,7 @@ function renderInventoryView(container) {
               <select id="modalCategory" class="form-input">
                 <option value="Branded">Branded</option>
                 <option value="Generic">Generic</option>
+                <option value="Unclassified">Unclassified</option>
                 <option value="Analgesic & Antipyretic">Analgesic & Antipyretic</option>
                 <option value="Antibiotics">Antibiotics</option>
                 <option value="Cough & Cold">Cough & Cold</option>

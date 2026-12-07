@@ -2463,3 +2463,23 @@ body.dark-mode .opening-float-input {
 body.dark-mode .opening-float-input:focus {
   border-color: #ea580c !important;
 }
+
+/* Day-of-week dropdown in the In - Out logs (colors follow the pharmacy's day sheet) */
+.day-select {
+  min-width: 128px;
+  padding: 5px 8px;
+  font: 700 0.76rem Inter, system-ui, sans-serif;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  background: var(--bg-card, #fff);
+  color: var(--text-main);
+}
+.day-select option { background: #fff; color: #111827; }
+.day-select.day-monday, .day-select option.day-monday { background: #93c47d !important; color: #111827 !important; }
+.day-select.day-tuesday, .day-select option.day-tuesday { background: #ea9ca9 !important; color: #111827 !important; }
+.day-select.day-wednesday, .day-select option.day-wednesday { background: #e6b48a !important; color: #111827 !important; }
+.day-select.day-thursday, .day-select option.day-thursday { background: #7ea6e0 !important; color: #111827 !important; }
+.day-select.day-friday, .day-select option.day-friday,
+.day-select.day-saturday, .day-select option.day-saturday,
+.day-select.day-sunday, .day-select option.day-sunday { background: #e5e7eb !important; color: #111827 !important; }
