@@ -64,6 +64,49 @@ const INITIAL_DRAWER = {
   status: 'Open'
 };
 
+/** Last day of a month as YYYY-MM-DD. */
+function monthEnd(year, month) {
+  return year + '-' + String(month).padStart(2, '0') + '-' + new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** One expiry written MONTH/YEAR (or MONTH/DAY/YEAR). Null when it cannot be read. */
+function readOneExpiry(text) {
+  const m = /^(\d{1,2})(?:[/-](\d{1,2}))?[/-](\d{4}|\d{2})$/.exec(text);
+  if (!m) return null;
+  const month = Number(m[1]);
+  const day = m[2] === undefined ? 1 : Number(m[2]);
+  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 2026 || year > 2036) return null;
+  return monthEnd(year, month);
+}
+
+/** Reads a cell that may list several expiry dates; the earliest one wins. */
+function readExpiryText(text) {
+  const one = readOneExpiry(text);
+  if (one) return one;
+  for (let i = 1; i < text.length - 1; i++) {
+    if (!'-/, '.includes(text[i])) continue;
+    const first = readOneExpiry(text.slice(0, i).trim());
+    const rest = first && readExpiryText(text.slice(i + 1).trim());
+    if (rest) return first < rest ? first : rest;
+  }
+  return null;
+}
+
+/** Expiry used on screen. The stored text is left as it is when it cannot be read. */
+function readExpiryDate(item) {
+  const stored = String(item.expiryDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(stored)) {
+    // Records from the old files saved "05/27" (May 2027) as 2026-05-27.
+    const broken = /^(branded|generic)_r\d+$/.test(item.id) &&
+      /^2026-\d{2}-(2[7-9]|3[01])$/.test(stored) &&
+      (!item.excelExpiryDisplay || item.excelExpiryDisplay === stored);
+    return broken ? monthEnd(2000 + Number(stored.slice(8)), Number(stored.slice(5, 7))) : stored;
+  }
+  const text = stored.replace(/\.$/, '').replace(/\/{2,}/g, '/');
+  return readExpiryText(text) || item.expiryDate;
+}
+
 class PharmacyStore {
   constructor() {
     this.serverVersion = -1;
@@ -444,9 +487,7 @@ class PharmacyStore {
         ? item.rawCongUnitPrice
         : (seedItem && seedItem.rawCongUnitPrice !== undefined ? seedItem.rawCongUnitPrice : String(congUnitPrice || ''));
       const congPrice = Number(item.congPrice || 0);
-      const expiryDate = (seedItem && /^2026-\d{2}-(2[7-9]|3[01])$/.test(String(item.expiryDate || '')))
-        ? seedItem.expiryDate
-        : item.expiryDate;
+      const expiryDate = readExpiryDate(item);
 
       return {
         ...item,

@@ -386,7 +386,7 @@ window.renderAlertsDropdownContent = function () {
         type: 'expiry',
         itemId: item.id,
         title: (item.genericName ? `${item.genericName} (${item.brandName})` : item.brandName),
-        sub: `Expires: ${item.expiryDate} (Lot: ${item.batchLot || 'N/A'}) • Stock: ${item.currentStock} ${item.unit || 'units'}`,
+        sub: `Expires: ${String(item.expiryDate).replace(/^(\d{4})-(\d{2})-\d{2}$/, '$2/$1')} (Lot: ${item.batchLot || 'N/A'}) • Stock: ${item.currentStock} ${item.unit || 'units'}`,
         batch: item.batchLot || 'N/A',
         severity: isExpired || isCritical ? 'danger' : 'warning',
         badgeText: isExpired ? 'EXPIRED' : (daysLeft <= 30 ? `EXPIRES IN ${daysLeft}D` : `EXPIRING SOON (${daysLeft}D)`),

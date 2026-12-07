@@ -26,6 +26,12 @@ function parseIsoExpiryDate(expiryStr) {
   return isNaN(d.getTime()) ? null : d;
 }
 
+/** 2027-05-31 -> 05/2027 (the pharmacy writes expiry as month/year). */
+function formatExpiryMonthYear(value) {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(value || '').trim());
+  return m ? m[2] + '/' + m[1] : String(value || '');
+}
+
 function renderInventoryView(container) {
   const items = window.pharmacyStore.getItems();
   const brandedCount = items.filter(i => (i.category || '').toLowerCase() === 'branded').length;
@@ -1028,22 +1034,23 @@ function renderInventoryTableRows(displayedItems) {
     } else if (daysToExpiry <= 0) {
       expiryBadgeHtml = `
         <span style="background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 4px; display: inline-flex; align-items: center; gap: 3px;">
-          <i data-lucide="alert-octagon" style="width: 11px; height: 11px;"></i> EXPIRED (${escapeHtml(item.expiryDate)})
+          <i data-lucide="alert-octagon" style="width: 11px; height: 11px;"></i> EXPIRED (${escapeHtml(formatExpiryMonthYear(item.expiryDate))})
         </span>`;
     } else if (daysToExpiry <= 30) {
       expiryBadgeHtml = `
         <span style="background: #fee2e2; color: #dc2626; font-weight: 700; padding: 1px 6px; border-radius: 4px; display: inline-flex; align-items: center; gap: 3px;">
-          <i data-lucide="alert-triangle" style="width: 11px; height: 11px;"></i> Expires in ${daysToExpiry}d (${escapeHtml(item.expiryDate)})
+          <i data-lucide="alert-triangle" style="width: 11px; height: 11px;"></i> Expires in ${daysToExpiry}d (${escapeHtml(formatExpiryMonthYear(item.expiryDate))})
         </span>`;
     } else if (isExpiringSoon) {
       expiryBadgeHtml = `
         <span style="background: #fef3c7; color: #b45309; font-weight: 700; padding: 1px 6px; border-radius: 4px; display: inline-flex; align-items: center; gap: 3px;">
-          <i data-lucide="clock" style="width: 11px; height: 11px;"></i> Exp in ${daysToExpiry}d (${escapeHtml(item.expiryDate)})
+          <i data-lucide="clock" style="width: 11px; height: 11px;"></i> Exp in ${daysToExpiry}d (${escapeHtml(formatExpiryMonthYear(item.expiryDate))})
         </span>`;
     } else {
-      const expText = (item.excelExpiryDisplay && item.excelExpiryDisplay !== item.expiryDate)
-        ? `${item.excelExpiryDisplay} (${item.expiryDate})`
-        : item.expiryDate;
+      // Show the file's own text too when it holds more than one plain month/year.
+      const typed = String(item.excelExpiryDisplay || '').trim();
+      const plain = !typed || typed === item.expiryDate || /^\d{1,2}[/-](\d{2}|\d{4})$/.test(typed);
+      const expText = formatExpiryMonthYear(item.expiryDate) + (plain ? '' : ` (file: ${typed})`);
       expiryBadgeHtml = `<span style="color: var(--text-muted);" title="Excel raw: ${escapeHtml(item.excelExpiryDisplay || item.expiryDate)}">Exp: ${escapeHtml(expText)}</span>`;
     }
 
