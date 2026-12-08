@@ -208,11 +208,11 @@ class AppRouter {
         <div style="width: 72px; height: 72px; border-radius: 50%; background: #fee2e2; color: #ef4444; display: flex; align-items: center; justify-content: center; margin-bottom: 1.25rem; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.15);">
           <i data-lucide="shield-alert" style="width: 38px; height: 38px;"></i>
         </div>
-        <h2 style="font-size: 1.45rem; font-weight: 800; color: #1e293b; margin-bottom: 0.5rem;">Access Restricted</h2>
-        <p style="font-size: 0.92rem; color: #64748b; max-width: 480px; line-height: 1.5; margin-bottom: 1.5rem;">
+        <h2 style="font-size: 1.45rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.5rem;">Access Restricted</h2>
+        <p style="font-size: 0.92rem; color: var(--text-muted); max-width: 480px; line-height: 1.5; margin-bottom: 1.5rem;">
           Your user account <strong>(@${session ? session.username : 'user'})</strong> with role <strong>${roleName}</strong> does not have permission to access the <strong>${modTitle}</strong> module.
         </p>
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; font-size: 0.8rem; color: #475569; max-width: 480px; display: flex; align-items: center; gap: 8px; text-align: left;">
+        <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; font-size: 0.8rem; color: var(--text-muted); max-width: 480px; display: flex; align-items: center; gap: 8px; text-align: left;">
           <i data-lucide="info" style="width: 16px; height: 16px; color: var(--primary); flex-shrink: 0;"></i>
           <span>To request access to this tab, contact the Pharmacy Owner (Jasper Andrew Chan) or System Administrator to grant permissions in the <strong>Staff</strong> tab.</span>
         </div>
@@ -689,7 +689,7 @@ window.showSystemVersionInfo = function () {
   modal.id = 'systemVersionModal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:99999;animation:fadeIn 0.2s ease;';
   modal.innerHTML = `
-    <div style="background:#ffffff;border-radius:18px;width:90%;max-width:440px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.3);overflow:hidden;border:1px solid rgba(226,232,240,0.8);">
+    <div style="background:var(--bg-card);border-radius:18px;width:90%;max-width:440px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.3);overflow:hidden;border:1px solid rgba(226,232,240,0.8);">
       <div style="padding:1.25rem 1.5rem;background:linear-gradient(135deg, #028090 0%, #00a896 100%);color:white;display:flex;align-items:center;justify-content:space-between;">
         <div style="display:flex;align-items:center;gap:0.65rem;">
           <div style="width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;">
@@ -706,10 +706,10 @@ window.showSystemVersionInfo = function () {
       </div>
 
       <div style="padding:1.25rem 1.5rem;">
-        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:0.9rem 1rem;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;">
+        <div style="background:var(--bg-subtle);border:1px solid var(--border-color);border-radius:12px;padding:0.9rem 1rem;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <div style="font-size:0.7rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Release Version</div>
-            <div style="font-size:1.4rem;font-weight:900;color:#0f172a;font-family:monospace;margin-top:2px;">
+            <div style="font-size:0.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Release Version</div>
+            <div style="font-size:1.4rem;font-weight:900;color:var(--text-main);font-family:monospace;margin-top:2px;">
               v${window.APP_CONFIG.version}
             </div>
           </div>
@@ -719,31 +719,31 @@ window.showSystemVersionInfo = function () {
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;margin-bottom:1rem;font-size:0.78rem;">
-          <div style="background:#f1f5f9;padding:0.65rem 0.85rem;border-radius:8px;">
-            <div style="color:#64748b;font-size:0.68rem;font-weight:600;">BUILD ITERATION</div>
-            <div style="font-weight:700;color:#1e293b;font-family:monospace;">${window.APP_CONFIG.build} (${window.APP_CONFIG.commit})</div>
+          <div style="background:var(--bg-muted);padding:0.65rem 0.85rem;border-radius:8px;">
+            <div style="color:var(--text-muted);font-size:0.68rem;font-weight:600;">BUILD ITERATION</div>
+            <div style="font-weight:700;color:var(--text-main);font-family:monospace;">${window.APP_CONFIG.build} (${window.APP_CONFIG.commit})</div>
           </div>
-          <div style="background:#f1f5f9;padding:0.65rem 0.85rem;border-radius:8px;">
-            <div style="color:#64748b;font-size:0.68rem;font-weight:600;">CENTRAL DB STATE</div>
-            <div style="font-weight:700;color:#1e293b;font-family:monospace;">Revision #${dbVer}</div>
+          <div style="background:var(--bg-muted);padding:0.65rem 0.85rem;border-radius:8px;">
+            <div style="color:var(--text-muted);font-size:0.68rem;font-weight:600;">CENTRAL DB STATE</div>
+            <div style="font-weight:700;color:var(--text-main);font-family:monospace;">Revision #${dbVer}</div>
           </div>
-          <div style="background:#f1f5f9;padding:0.65rem 0.85rem;border-radius:8px;">
-            <div style="color:#64748b;font-size:0.68rem;font-weight:600;">ACTIVE INVENTORY</div>
-            <div style="font-weight:700;color:#1e293b;">${itemsCount.toLocaleString()} medicines</div>
+          <div style="background:var(--bg-muted);padding:0.65rem 0.85rem;border-radius:8px;">
+            <div style="color:var(--text-muted);font-size:0.68rem;font-weight:600;">ACTIVE INVENTORY</div>
+            <div style="font-weight:700;color:var(--text-main);">${itemsCount.toLocaleString()} medicines</div>
           </div>
-          <div style="background:#f1f5f9;padding:0.65rem 0.85rem;border-radius:8px;">
-            <div style="color:#64748b;font-size:0.68rem;font-weight:600;">SYNC OUTBOX</div>
+          <div style="background:var(--bg-muted);padding:0.65rem 0.85rem;border-radius:8px;">
+            <div style="color:var(--text-muted);font-size:0.68rem;font-weight:600;">SYNC OUTBOX</div>
             <div style="font-weight:700;color:${outboxPending ? '#ea580c' : '#16a34a'};">${outboxPending ? outboxPending + ' pending ops' : 'All synced ✓'}</div>
           </div>
         </div>
 
-        <div style="font-size:0.75rem;color:#64748b;border-top:1px solid #e2e8f0;padding-top:0.75rem;display:flex;justify-content:space-between;align-items:center;">
+        <div style="font-size:0.75rem;color:var(--text-muted);border-top:1px solid var(--border-color);padding-top:0.75rem;display:flex;justify-content:space-between;align-items:center;">
           <span>Active user: <strong>${user ? user.name : 'Guest'}</strong></span>
           <span>Role: <strong>${user ? user.role : 'N/A'}</strong></span>
         </div>
       </div>
 
-      <div style="padding:0.85rem 1.5rem;background:#f8fafc;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+      <div style="padding:0.85rem 1.5rem;background:var(--bg-subtle);border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;">
         <button onclick="document.getElementById('systemVersionModal').remove()" class="btn-primary" style="padding:0.45rem 1.25rem;font-size:0.82rem;">
           Close Diagnostics
         </button>

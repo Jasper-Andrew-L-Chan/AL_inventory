@@ -71,7 +71,7 @@ function renderCashDrawerView(container) {
 
     <!-- 3 Summary Drawer Cards with affordaLABS Palette -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
-      <div class="card" style="margin-bottom: 0; border-left: 4px solid #ea580c; background: #ffffff; box-shadow: var(--shadow-sm);">
+      <div class="card" style="margin-bottom: 0; border-left: 4px solid #ea580c; background: var(--bg-card); box-shadow: var(--shadow-sm);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px;">
             <span>Opening Cash Float</span>
@@ -120,7 +120,7 @@ function renderCashDrawerView(container) {
         <div style="font-size: 0.74rem; color: var(--text-muted);">Input starting cash float for the opening shift</div>
       </div>
 
-      <div class="card" style="margin-bottom: 0; border-left: 4px solid #10b981; background: #ffffff; box-shadow: var(--shadow-sm);">
+      <div class="card" style="margin-bottom: 0; border-left: 4px solid #10b981; background: var(--bg-card); box-shadow: var(--shadow-sm);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
             Cash Sales Collected
@@ -142,7 +142,7 @@ function renderCashDrawerView(container) {
         <div style="font-size: 0.74rem; color: var(--text-muted);">${txns.length} registered cash sale receipt(s)</div>
       </div>
 
-      <div class="card" style="margin-bottom: 0; border-left: 4px solid var(--primary); background: #ffffff; box-shadow: var(--shadow-sm);">
+      <div class="card" style="margin-bottom: 0; border-left: 4px solid var(--primary); background: var(--bg-card); box-shadow: var(--shadow-sm);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
             Expected in Drawer
@@ -182,7 +182,7 @@ function renderCashDrawerView(container) {
         <button onclick="handleDrawerCashOut()" class="btn-outline" style="border-color: #fca5a5; color: #dc2626; display: inline-flex; align-items: center; gap: 6px;">
           <i data-lucide="minus-circle" style="width: 14px; height: 14px; color: #dc2626;"></i> - Cash Out (Expense / Delivery)
         </button>
-        <button onclick="handleCashCount()" class="btn-outline" style="border-color: #cbd5e1; color: var(--brand-charcoal); display: inline-flex; align-items: center; gap: 6px;">
+        <button onclick="handleCashCount()" class="btn-outline" style="border-color: var(--border-strong); color: var(--brand-charcoal); display: inline-flex; align-items: center; gap: 6px;">
           <i data-lucide="coins" style="width: 15px; height: 15px; color: #f59e0b;"></i> Perform Mid-Day Cash Count
         </button>
         <button onclick="handleResetCashDrawer()" class="btn-outline" style="border-color: #fca5a5; color: #ef4444; display: inline-flex; align-items: center; gap: 6px; margin-left: auto;">

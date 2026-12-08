@@ -246,7 +246,7 @@ function showDefaultPasswordModal() {
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 25000; opacity: 0; transition: opacity 0.25s ease; padding: 1rem;';
   
   overlay.innerHTML = `
-    <div style="background: var(--bg-card, #ffffff); width: 100%; max-width: 440px; border-radius: 22px; padding: 2rem 1.8rem 1.6rem; text-align: center; box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.4); border: 1px solid var(--border-color, rgba(226, 232, 240, 0.8)); transform: translateY(16px) scale(0.96); transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);">
+    <div style="background: var(--bg-card, var(--bg-card)); width: 100%; max-width: 440px; border-radius: 22px; padding: 2rem 1.8rem 1.6rem; text-align: center; box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.4); border: 1px solid var(--border-color, rgba(226, 232, 240, 0.8)); transform: translateY(16px) scale(0.96); transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);">
       
       <div style="width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 1.25rem; background: linear-gradient(135deg, #f59e0b, #d97706); display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 24px rgba(245, 158, 11, 0.35);">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -260,23 +260,23 @@ function showDefaultPasswordModal() {
         <span style="font-size: 0.72rem; font-weight: 700; color: #92400e; text-transform: uppercase; letter-spacing: 0.05em;">Security Notice</span>
       </div>
 
-      <h3 style="margin: 0 0 0.5rem; font-size: 1.3rem; font-weight: 800; color: var(--brand-charcoal, #1e293b); letter-spacing: -0.02em;">
+      <h3 style="margin: 0 0 0.5rem; font-size: 1.3rem; font-weight: 800; color: var(--brand-charcoal, var(--text-main)); letter-spacing: -0.02em;">
         Default Password In Use
       </h3>
       
-      <p style="margin: 0 0 1.4rem; font-size: 0.88rem; line-height: 1.5; color: var(--text-muted, #64748b);">
+      <p style="margin: 0 0 1.4rem; font-size: 0.88rem; line-height: 1.5; color: var(--text-muted, var(--text-muted));">
         This account is still using its default password. For the security of your pharmacy records and cash register, please update it now.
       </p>
 
-      <div style="background: #f8fafc; border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1.5rem; text-align: left; border: 1px solid #e2e8f0; display: flex; gap: 10px; align-items: flex-start;">
+      <div style="background: var(--bg-subtle); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1.5rem; text-align: left; border: 1px solid var(--border-color); display: flex; gap: 10px; align-items: flex-start;">
         <span style="font-size: 1rem;">💡</span>
-        <div style="font-size: 0.78rem; color: #475569; line-height: 1.45;">
-          You can change it anytime in <strong style="color: #0f172a;">Settings &gt; Account Security</strong>.
+        <div style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.45;">
+          You can change it anytime in <strong style="color: var(--text-main);">Settings &gt; Account Security</strong>.
         </div>
       </div>
 
       <div style="display: flex; gap: 0.75rem;">
-        <button id="secNoticeLaterBtn" type="button" style="flex: 1; padding: 0.75rem 1rem; border: 1px solid #cbd5e1; background: transparent; color: var(--text-muted, #64748b); font-weight: 600; border-radius: 12px; font-size: 0.88rem; cursor: pointer; transition: all 0.15s ease;">
+        <button id="secNoticeLaterBtn" type="button" style="flex: 1; padding: 0.75rem 1rem; border: 1px solid var(--border-strong); background: transparent; color: var(--text-muted, var(--text-muted)); font-weight: 600; border-radius: 12px; font-size: 0.88rem; cursor: pointer; transition: all 0.15s ease;">
           Remind Later
         </button>
         <button id="secNoticeChangeBtn" type="button" style="flex: 1.3; padding: 0.75rem 1rem; border: none; background: linear-gradient(135deg, #ff6b35, #e8590c); color: #ffffff; font-weight: 700; border-radius: 12px; font-size: 0.88rem; cursor: pointer; box-shadow: 0 4px 14px rgba(255, 107, 53, 0.35); transition: all 0.15s ease; display: flex; align-items: center; justify-content: center; gap: 6px;">
@@ -303,7 +303,7 @@ function showDefaultPasswordModal() {
   const laterBtn = overlay.querySelector('#secNoticeLaterBtn');
   if (laterBtn) {
     laterBtn.addEventListener('click', close);
-    laterBtn.addEventListener('mouseenter', () => laterBtn.style.background = '#f1f5f9');
+    laterBtn.addEventListener('mouseenter', () => laterBtn.style.background = 'var(--bg-muted)');
     laterBtn.addEventListener('mouseleave', () => laterBtn.style.background = 'transparent');
   }
 

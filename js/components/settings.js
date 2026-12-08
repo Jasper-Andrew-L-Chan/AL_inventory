@@ -34,7 +34,7 @@ function renderSettingsView(container) {
     <div style="display: grid; grid-template-columns: 1fr; gap: 1.5rem; max-width: 860px;">
       
       <!-- Account Security / Change Password Section (Available for currently logged-in user) -->
-      <div class="card" style="padding: 1.5rem; margin-bottom: 0; border: 1px solid var(--primary-border); border-left: 4px solid var(--primary); background: #ffffff; box-shadow: var(--shadow-sm);">
+      <div class="card" style="padding: 1.5rem; margin-bottom: 0; border: 1px solid var(--primary-border); border-left: 4px solid var(--primary); background: var(--bg-card); box-shadow: var(--shadow-sm);">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <div style="width: 32px; height: 32px; border-radius: 8px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center;">
@@ -144,7 +144,7 @@ function renderSettingsView(container) {
 
         <!-- Central Cloud Database & Multi-PC Sync (Admin/Owner) -->
         ${isOwnerOrAdmin ? `
-          <div class="card" style="padding: 1.5rem; margin-bottom: 0; border: 1px solid var(--border-color); box-shadow: var(--shadow-sm); background: #f8fafc;">
+          <div class="card" style="padding: 1.5rem; margin-bottom: 0; border: 1px solid var(--border-color); box-shadow: var(--shadow-sm); background: var(--bg-subtle);">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem;">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <div style="width: 32px; height: 32px; border-radius: 8px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center;">
@@ -162,7 +162,7 @@ function renderSettingsView(container) {
               </div>
             </div>
 
-            <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
+            <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
                 <span style="font-size: 0.82rem; font-weight: 600; color: var(--text-main);">Cloud Database Status:</span>
                 <span id="cloudStatusBadge" style="font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #ecfdf5; color: #047857;">
@@ -175,7 +175,7 @@ function renderSettingsView(container) {
             </div>
 
             <!-- Migration from Local File -->
-            <div style="border-top: 1px solid #e2e8f0; padding-top: 1rem;">
+            <div style="border-top: 1px solid var(--border-color); padding-top: 1rem;">
               <div style="font-size: 0.85rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">
                 Upload / Migrate Local Database to Cloud
               </div>

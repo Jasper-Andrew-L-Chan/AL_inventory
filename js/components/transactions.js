@@ -341,7 +341,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
         <!-- Customer Information Inputs -->
         <div class="inout-form-grid">
           <div class="input-group">
-            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            <label style="font-size: 0.78rem; font-weight: 700; color: var(--brand-charcoal); margin-bottom: 0.3rem;">
               Receipt No.
             </label>
             <input 
@@ -356,7 +356,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
           </div>
 
           <div class="input-group">
-            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            <label style="font-size: 0.78rem; font-weight: 700; color: var(--brand-charcoal); margin-bottom: 0.3rem;">
               Customer Name <span style="color: #ef4444;">*</span>
             </label>
             <input 
@@ -371,7 +371,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
           </div>
 
           <div class="input-group">
-            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            <label style="font-size: 0.78rem; font-weight: 700; color: var(--brand-charcoal); margin-bottom: 0.3rem;">
               GL (₱)
             </label>
             <input 
@@ -387,7 +387,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
           </div>
 
           <div class="input-group">
-            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            <label style="font-size: 0.78rem; font-weight: 700; color: var(--brand-charcoal); margin-bottom: 0.3rem;">
               Barangay
             </label>
             <input 
@@ -401,7 +401,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
           </div>
 
           <div class="input-group">
-            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            <label style="font-size: 0.78rem; font-weight: 700; color: var(--brand-charcoal); margin-bottom: 0.3rem;">
               Date
             </label>
             <input 
@@ -417,7 +417,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
         <!-- Medicines List Entry -->
         <div style="margin-bottom: 1rem;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
-            <div style="font-size: 0.84rem; font-weight: 700; color: #1e293b; display: inline-flex; align-items: center; gap: 0.4rem;">
+            <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 0.4rem;">
               <i data-lucide="clipboard-list" style="width: 16px; height: 16px; color: var(--primary);"></i>
               <span>List of Medicines Purchased</span>
             </div>
@@ -471,16 +471,16 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
         </div>
 
         <!-- Summary & Actions Bar -->
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: var(--radius-sm); padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
           <div style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap;">
             <div>
-              <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;">Total Units:</span>
+              <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Total Units:</span>
               <span id="formGrandTotalQty" style="font-size: 1rem; font-weight: 800; color: var(--brand-charcoal); margin-left: 0.35rem;">
                 ${formGrandTotalQty}
               </span>
             </div>
             <div>
-              <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;">Total Amount (Cong's Price):</span>
+              <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Total Amount (Cong's Price):</span>
               <span id="formGrandTotalSelling" style="font-size: 1.15rem; font-weight: 800; color: var(--primary); margin-left: 0.35rem;">
                 ₱${formGrandTotalSelling.toFixed(2)}
               </span>
@@ -513,7 +513,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
     </div>
 
     <!-- Quick Details Navigation & Instructions Callout -->
-    <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1.25rem 1.5rem; margin-top: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; box-shadow: var(--shadow-sm);">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1.25rem 1.5rem; margin-top: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; box-shadow: var(--shadow-sm);">
       <div style="display: flex; align-items: center; gap: 0.85rem;">
         <div style="width: 42px; height: 42px; border-radius: 8px; background: rgba(2, 128, 144, 0.1); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">
           <i data-lucide="layers" style="width: 22px; height: 22px;"></i>
@@ -595,29 +595,29 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
       <div>
         <button onclick="exportTransactionsCSV()" class="btn-primary" style="background: var(--brand-charcoal); display: flex; align-items: center; gap: 0.5rem;">
           <i data-lucide="download" style="width: 15px; height: 15px;"></i>
-          <span>Download CSV</span>
+          <span>Download Excel</span>
         </button>
       </div>
     </div>
 
     <!-- Data Table of In - Out Transactions -->
-    <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
       <div id="inOutTableScrollBox" style="max-height: 520px; overflow-y: auto; overflow-x: auto;">
         <table class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-            <tr style="background: #f8fafc; color: var(--text-main); border-bottom: 2px solid var(--border-color);">
-              <th style="width: 30px; background: #f8fafc; color: var(--text-muted);"></th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Date & Ref</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Day</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Customer / Barangay</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700;">Medicines Supplied</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700; text-align: right;">Total Amount</th>
-              <th style="background: #f8fafc; color: var(--brand-charcoal); font-weight: 700; text-align: center;">Action</th>
+            <tr style="background: var(--bg-subtle); color: var(--text-main); border-bottom: 2px solid var(--border-color);">
+              <th style="width: 30px; background: var(--bg-subtle); color: var(--text-muted);"></th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Date & Ref</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Day</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Customer / Barangay</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Medicines Supplied</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: right;">Total Amount</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: center;">Action</th>
             </tr>
             <!-- Subheader Column Search -->
-            <tr style="background: #ffffff;">
+            <tr style="background: var(--bg-card);">
               <td></td>
               <td><input type="text" id="txnSearchInput_date" placeholder="Search date..." value="${escapeHtml(txnSearchFilters.date || '')}" oninput="updateTxnFilter('date', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td></td>
@@ -659,7 +659,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
         const encLicense = t.encoderLicense !== undefined ? t.encoderLicense : (t.cashierLicense || '');
 
         return `
-                  <tr style="${isRefunded ? 'opacity: 0.6; background: #fff1f2;' : ''}">
+                  <tr class="txn-row ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" style="${isRefunded ? 'opacity: 0.6; background: #fff1f2;' : ''}">
                     <td style="text-align: center; cursor: pointer;" onclick="toggleExpandTxn('${t.id}')">
                       <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--primary);">
                         <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" style="width: 16px; height: 16px;"></i>
@@ -684,8 +684,8 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                         ${escapeHtml(t.customerName || 'Walk-in')}
                       </div>
                       ${t.barangay ? `
-                        <div style="font-size: 0.73rem; color: #64748b; display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 2px;">
-                          <i data-lucide="map-pin" style="width: 12px; height: 12px; color: #94a3b8;"></i>
+                        <div style="font-size: 0.73rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 2px;">
+                          <i data-lucide="map-pin" style="width: 12px; height: 12px; color: var(--text-light);"></i>
                           <span>Brgy: ${escapeHtml(t.barangay)}</span>
                         </div>
                       ` : ''}
@@ -702,7 +702,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       <div style="font-weight: 700; color: var(--text-main); font-size: 0.84rem;">
                         ${escapeHtml(encName)}
                       </div>
-                      <div style="font-size: 0.72rem; color: #888888; margin-top: 2px; font-weight: 500;">
+                      <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; font-weight: 500;">
                         ${encLicense ? `PRC License No. ${escapeHtml(encLicense)}` : ''}
                       </div>
                     </td>
@@ -746,7 +746,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                             <span>Edit / Restock</span>
                           </button>
                         ` : `
-                          <span style="font-size: 0.75rem; color: #94a3b8; font-weight: 600;">Restocked</span>
+                          <span style="font-size: 0.75rem; color: var(--text-light); font-weight: 600;">Restocked</span>
                         `}
                         <button 
                           onclick="handleDeleteTxn('${t.id}')" 
@@ -763,7 +763,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
 
                   <!-- Expanded Details Row -->
                   ${isExpanded ? `
-                    <tr style="background: #f8fafc;">
+                    <tr style="background: var(--bg-subtle);">
                       <td colspan="9" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
@@ -773,12 +773,12 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                             <strong>Customer:</strong> ${escapeHtml(t.customerName)} | 
                             <strong>Barangay:</strong> ${escapeHtml(t.barangay || 'N/A')} | 
                             <strong>GL:</strong> ${t.budget ? '₱' + Number(t.budget).toFixed(2) : 'N/A'} |
-                            <strong>Encoder:</strong> ${escapeHtml(encName)} ${encLicense ? `<span style="color: #888888;">(PRC: ${escapeHtml(encLicense)})</span>` : ''}
+                            <strong>Encoder:</strong> ${escapeHtml(encName)} ${encLicense ? `<span style="color: var(--text-muted);">(PRC: ${escapeHtml(encLicense)})</span>` : ''}
                           </div>
 
                           <table style="width: 100%; max-width: 820px; font-size: 0.78rem; border-collapse: collapse; margin-bottom: 0.75rem;">
                             <thead>
-                              <tr style="border-bottom: 1px solid #cbd5e1; text-align: left; background: #f1f5f9;">
+                              <tr style="border-bottom: 1px solid var(--border-strong); text-align: left; background: var(--bg-muted);">
                                 <th style="padding: 6px 8px;">Medicine Requested</th>
                                 <th style="padding: 6px 8px;">Actual Medicine Supplied (Deducted)</th>
                                 <th style="padding: 6px 8px; text-align: center;">Qty</th>
@@ -804,7 +804,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                                   : Number(matchedInv && matchedInv.congPrice > 0 ? matchedInv.congPrice : (item.sellingPrice || item.price || 0));
                                 const itemQty = Number(item.qty || 0);
                                 return `
-                                <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <tr style="border-bottom: 1px solid var(--border-light);">
                                   <td style="padding: 6px 8px;">${escapeHtml(req)}</td>
                                   <td style="padding: 6px 8px; font-weight: 600; color: var(--primary-dark);">
                                     ${escapeHtml(sup)}
@@ -906,7 +906,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
 
       <!-- Pagination Footer -->
       ${totalTxnCount > 0 ? `
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); background: #f8fafc; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); background: var(--bg-subtle); flex-wrap: wrap; gap: 0.75rem;">
           <div style="font-size: 0.8rem; color: var(--text-muted);">
             Showing <strong>${startTxnIdx + 1}</strong> to <strong>${Math.min(startTxnIdx + TXN_PAGE_SIZE, totalTxnCount)}</strong> of <strong>${totalTxnCount}</strong> transactions
           </div>
@@ -1025,7 +1025,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
               class="form-input" 
               placeholder="🔍 Search or type medicine (e.g. Pantoprazole, Omeprazole)..."
               value="${selectedItem ? escapeHtml(getMedicineDisplayName(selectedItem)) : (row.selectedMedId === '__CUSTOM__' ? '+ Custom / Unlisted Medicine...' : '')}"
-              style="flex: 1; padding: 0.48rem 0.65rem; font-size: 0.84rem; font-weight: 600; color: #1e293b;" 
+              style="flex: 1; padding: 0.48rem 0.65rem; font-size: 0.84rem; font-weight: 600; color: var(--text-main);" 
               oninput="onSearchPrimaryMedicineInput('${row.id}', this.value)"
               onfocus="this.select()"
             />
@@ -1045,10 +1045,10 @@ function renderMedRowHtml(row, idx, inventoryItems) {
 
           <!-- Live Inventory Details Card for Selected Medicine -->
           ${selectedItem ? `
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 0.4rem 0.6rem; font-size: 0.73rem;">
+            <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 4px; padding: 0.4rem 0.6rem; font-size: 0.73rem;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;">
                 <div>
-                  <span style="font-weight: 700; color: #334155;">Inventory Stock:</span>
+                  <span style="font-weight: 700; color: var(--brand-charcoal);">Inventory Stock:</span>
                   ${selectedStock > 0 ? `
                     <span style="color: #047857; font-weight: 800; background: #ecfdf5; padding: 1px 6px; border-radius: 3px; margin-left: 3px;">
                       ${selectedStock} units
@@ -1068,7 +1068,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
                   <span>${row.isSubstitute ? 'Close substitute' : 'Choose substitute'}</span>
                 </button>
               </div>
-              <div style="display: flex; gap: 0.75rem; color: #64748b; font-size: 0.7rem; flex-wrap: wrap;">
+              <div style="display: flex; gap: 0.75rem; color: var(--text-muted); font-size: 0.7rem; flex-wrap: wrap;">
                 <span><strong>Category:</strong> ${escapeHtml(selectedItem.category || 'General')}</span>
                 <span><strong>Unit:</strong> ${escapeHtml(selectedItem.unit || 'unit')}</span>
                 <span><strong>Batch:</strong> ${escapeHtml(selectedItem.batchLot || 'N/A')}</span>
@@ -1105,7 +1105,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
                     class="form-input" 
                     placeholder="🔍 Search or type substitute medicine..."
                     value="${actualItem ? escapeHtml(getMedicineDisplayName(actualItem)) : ''}"
-                    style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.78rem; background: #ffffff; border-color: #f59e0b; font-weight: 600;" 
+                    style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.78rem; background: var(--bg-card); border-color: #f59e0b; font-weight: 600;" 
                     oninput="onSearchActualSubstituteInput('${row.id}', this.value)"
                     onfocus="this.select()"
                   />
@@ -1136,7 +1136,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
           onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}"
         />
         ${actualItem || selectedItem ? `
-          <div style="font-size: 0.68rem; color: #64748b; margin-top: 3px;">
+          <div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 3px;">
             Max: ${actualItem ? actualStock : selectedStock}
           </div>
         ` : ''}
@@ -1145,7 +1145,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
       <!-- Unit Price (Cost) -->
       <td style="text-align: right; vertical-align: top; padding-top: 0.9rem;">
         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 2px;">
-          <span style="font-size: 0.75rem; color: #64748b;">₱</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">₱</span>
           <input 
             type="number" 
             id="row-unitPrice-${row.id}"
@@ -1163,7 +1163,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
       <!-- Cong's Unit Price -->
       <td style="text-align: right; vertical-align: top; padding-top: 0.9rem;">
         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 2px;">
-          <span style="font-size: 0.75rem; color: #64748b;">₱</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">₱</span>
           <input 
             type="number" 
             id="row-congUnitPrice-${row.id}"
@@ -1197,7 +1197,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
       </td>
 
       <!-- Total Unit -->
-      <td id="row-totalUnit-${row.id}" style="text-align: center; vertical-align: top; padding-top: 1.1rem; font-weight: 700; color: #334155; font-size: 0.85rem;">
+      <td id="row-totalUnit-${row.id}" style="text-align: center; vertical-align: top; padding-top: 1.1rem; font-weight: 700; color: var(--brand-charcoal); font-size: 0.85rem;">
         ${row.totalUnit}
       </td>
 
@@ -1861,7 +1861,7 @@ function showCustomTxnModal({ title, receiptNo, message, iconType = 'success', o
             Receipt: ${receiptNo}
           </span>
         </div>
-        <button type="button" id="closeCustomModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.15s ease;" onmouseover="this.style.background='#f1f5f9';" onmouseout="this.style.background='transparent';">
+        <button type="button" id="closeCustomModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.15s ease;" onmouseover="this.style.background='var(--bg-muted)';" onmouseout="this.style.background='transparent';">
           <i data-lucide="x" style="width: 18px; height: 18px;"></i>
         </button>
       </div>
@@ -1873,7 +1873,7 @@ function showCustomTxnModal({ title, receiptNo, message, iconType = 'success', o
       </div>
 
       <div class="custom-modal-footer">
-        <button type="button" id="btnModalKeepEditing" class="btn-outline" style="font-size: 0.82rem; font-weight: 700; padding: 0.5rem 1rem; border-color: #cbd5e1; color: var(--text-main); display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; border-radius: 8px;">
+        <button type="button" id="btnModalKeepEditing" class="btn-outline" style="font-size: 0.82rem; font-weight: 700; padding: 0.5rem 1rem; border-color: var(--border-strong); color: var(--text-main); display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; border-radius: 8px;">
           <i data-lucide="edit-3" style="width: 14px; height: 14px;"></i>
           <span>Go Back &amp; Edit</span>
         </button>
@@ -1931,7 +1931,7 @@ function showNoticeDialog({ title, message, iconType = 'warning', onOk }) {
             ${title}
           </h3>
         </div>
-        <button type="button" id="closeNoticeModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center;" onmouseover="this.style.background='#f1f5f9';" onmouseout="this.style.background='transparent';">
+        <button type="button" id="closeNoticeModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center;" onmouseover="this.style.background='var(--bg-muted)';" onmouseout="this.style.background='transparent';">
           <i data-lucide="x" style="width: 18px; height: 18px;"></i>
         </button>
       </div>
@@ -2060,10 +2060,47 @@ window.handleRefundTxn = function (id) {
 
 window.handleTxnDayChange = function (txnId, select) {
   select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
+  const row = select.closest('tr');
+  row.className = 'txn-row' + (select.value ? ' day-row-' + select.value.toLowerCase() : '');
   window.pharmacyStore.setTransactionDay(txnId, select.value);
 };
 
-window.exportTransactionsCSV = function () {
+// Same fills as the day dropdown, so the spreadsheet matches the screen
+const DAY_EXCEL_FILLS = { Monday: '93C47D', Tuesday: 'EA9CA9', Wednesday: 'E6B48A', Thursday: '7EA6E0', Friday: 'FFD966' };
+
+// The SheetJS build used for imports cannot write cell colors, so exports load a styling build on first use
+let styledXlsxPromise = null;
+function loadStyledXlsx() {
+  if (!styledXlsxPromise) {
+    styledXlsxPromise = new Promise((resolve, reject) => {
+      const original = window.XLSX;
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+      script.onload = () => {
+        const styled = window.XLSX;
+        window.XLSX = original;
+        resolve(styled);
+      };
+      script.onerror = () => {
+        styledXlsxPromise = null;
+        script.remove();
+        reject(new Error('Could not load the Excel library. Please check your internet connection.'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return styledXlsxPromise;
+}
+
+window.exportTransactionsCSV = async function () {
+  let xlsx;
+  try {
+    xlsx = await loadStyledXlsx();
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+
   const allTxns = window.pharmacyStore.getTransactions();
   const inventoryItems = window.pharmacyStore.getItems();
   // Filter according to currently active date range filters if set
@@ -2093,9 +2130,8 @@ window.exportTransactionsCSV = function () {
     'DELIVERY DATE'
   ];
 
-  const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
-
   const rows = [];
+  const rowFills = [];
 
   // Group by normalized barangay
   const brgyMap = new Map();
@@ -2111,7 +2147,7 @@ window.exportTransactionsCSV = function () {
     groupTxns.forEach(t => {
       const customer = (t.customerName || 'Walk-in').trim();
       const barangay = (t.barangay || '').trim().toUpperCase();
-      const gl = t.budget > 0 ? Number(t.budget).toFixed(2) : '';
+      const gl = t.budget > 0 ? Number(t.budget) : '';
       const receiveDate = t.date ? formatDateMMDDYY(t.date) : '';
       const deliveryDate = t.deliveryDate || '';
       const items = t.items && t.items.length > 0 ? t.items : [
@@ -2133,7 +2169,7 @@ window.exportTransactionsCSV = function () {
           : Number(matched && matched.congPrice > 0 ? matched.congPrice : (item.price || 0));
         return sum + (q * c);
       }, 0);
-      const grandTotal = (computedGrandTotal > 0 ? computedGrandTotal : Number(t.netTotal || 0)).toFixed(2);
+      const grandTotal = computedGrandTotal > 0 ? computedGrandTotal : Number(t.netTotal || 0);
 
       items.forEach((item, index) => {
         const isFirst = index === 0;
@@ -2155,40 +2191,48 @@ window.exportTransactionsCSV = function () {
           ? Number(item.unitPrice)
           : Number(matchedInv ? (matchedInv.unitPrice || matchedInv.costPrice || 0) : 0);
 
-        const unitTotal = (qty * unit).toFixed(2);
-        const congsUnitTotal = (qty * congUnit).toFixed(2);
-        const congsTotal = (qty * cong).toFixed(2);
-
         rows.push([
-          escapeCsv(isFirst ? barangay : ''),
-          escapeCsv(isFirst ? customer : ''),
-          escapeCsv(isFirst ? gl : ''),
-          escapeCsv(desc),
+          isFirst ? barangay : '',
+          isFirst ? customer : '',
+          isFirst ? gl : '',
+          desc,
           qty,
-          cong.toFixed(2),
-          congUnit.toFixed(2),
-          unit.toFixed(2),
-          unitTotal,
-          congsUnitTotal,
-          congsTotal,
+          cong,
+          congUnit,
+          unit,
+          qty * unit,
+          qty * congUnit,
+          qty * cong,
           isFirst ? grandTotal : '',
-          escapeCsv(isFirst ? receiveDate : ''),
-          escapeCsv(isFirst ? deliveryDate : '')
-        ].join(','));
+          isFirst ? receiveDate : '',
+          isFirst ? deliveryDate : ''
+        ]);
+        rowFills.push(DAY_EXCEL_FILLS[t.weekDay] || null);
       });
     });
   });
 
-  const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  const table = [headers, ...rows];
+  const sheet = xlsx.utils.aoa_to_sheet(table);
+  const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
+  const border = { top: edge, bottom: edge, left: edge, right: edge };
+  const moneyColumns = [2, 5, 6, 7, 8, 9, 10, 11];
+
+  table.forEach((row, r) => {
+    row.forEach((value, c) => {
+      const cell = sheet[xlsx.utils.encode_cell({ r, c })];
+      const fill = r === 0 ? 'D9D9D9' : rowFills[r - 1];
+      cell.s = { border };
+      if (r === 0) cell.s.font = { bold: true };
+      if (fill) cell.s.fill = { patternType: 'solid', fgColor: { rgb: fill } };
+      if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
+    });
+  });
+  sheet['!cols'] = [16, 26, 11, 46, 7, 12, 12, 10, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
+
+  const book = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
+  xlsx.writeFile(book, `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
 
 window.handleTxnHistoryPageChange = function (newPage) {
@@ -2336,7 +2380,7 @@ function renderHourlyTabHtml(allTxns) {
             Hourly load distribution across dispensary counter
           </p>
         </div>
-        <span style="font-size: 0.74rem; background: #f1f5f9; padding: 4px 10px; border-radius: 9999px; font-weight: 600; color: #475569;">
+        <span style="font-size: 0.74rem; background: var(--bg-muted); padding: 4px 10px; border-radius: 9999px; font-weight: 600; color: var(--text-muted);">
           2-Hour Windows
         </span>
       </div>
@@ -2359,8 +2403,8 @@ function renderHourlyTabHtml(allTxns) {
     </div>
 
     <!-- Hourly Breakdown Data Table -->
-    <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
-      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: #f8fafc; display: flex; justify-content: space-between; align-items: center;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
+      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center;">
         <h4 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--brand-charcoal);">
           Hourly Operating Table & Top Dispensed Items
         </h4>
@@ -2372,7 +2416,7 @@ function renderHourlyTabHtml(allTxns) {
       <div style="overflow-x: auto;">
         <table class="data-table" style="margin: 0;">
           <thead>
-            <tr style="background: #f8fafc; border-bottom: 2px solid var(--border-color);">
+            <tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-color);">
               <th style="font-weight: 700; color: var(--brand-charcoal);">Time Interval</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Transactions</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Units Dispensed</th>
@@ -2411,7 +2455,7 @@ function renderHourlyTabHtml(allTxns) {
                     ${s.txnCount > 0 ? `
                       <span class="badge" style="background: #ecfdf5; color: #047857; font-weight: 700; font-size: 0.72rem;">Active</span>
                     ` : `
-                      <span class="badge" style="background: #f1f5f9; color: #94a3b8; font-size: 0.72rem;">Quiet</span>
+                      <span class="badge" style="background: var(--bg-muted); color: var(--text-light); font-size: 0.72rem;">Quiet</span>
                     `}
                   </td>
                 </tr>
@@ -2509,7 +2553,7 @@ function renderDailyInOutViewHtml(dailyData) {
             <h4 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--brand-charcoal);">Daily Stock Out Revenue Curve</h4>
             <p style="margin: 0; font-size: 0.76rem; color: var(--text-muted);">Daily total sales value comparison</p>
           </div>
-          <span style="font-size: 0.72rem; color: #64748b; font-weight: 600;">Last ${Math.min(totalDays, 14)} Days</span>
+          <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">Last ${Math.min(totalDays, 14)} Days</span>
         </div>
 
         <div style="display: flex; gap: 0.75rem; align-items: flex-end; height: 160px; overflow-x: auto; padding-bottom: 0.5rem;">
@@ -2528,8 +2572,8 @@ function renderDailyInOutViewHtml(dailyData) {
     ` : ''}
 
     <!-- Daily Aggregation Table -->
-    <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
-      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: #f8fafc; display: flex; justify-content: space-between; align-items: center;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
+      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center;">
         <h4 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--brand-charcoal);">
           Daily Transaction & Dispensing Log Book
         </h4>
@@ -2541,7 +2585,7 @@ function renderDailyInOutViewHtml(dailyData) {
       <div style="overflow-x: auto;">
         <table class="data-table" style="margin: 0;">
           <thead>
-            <tr style="background: #f8fafc; border-bottom: 2px solid var(--border-color);">
+            <tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-color);">
               <th style="font-weight: 700; color: var(--brand-charcoal);">Date</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Transactions</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Units Dispensed</th>
@@ -2688,7 +2732,7 @@ function renderMonthlyTabHtml(allTxns) {
                   <span style="color: var(--brand-charcoal);">${m.label} (${m.txnCount} orders)</span>
                   <span style="color: var(--primary);">₱${m.totalSales.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • ${m.unitsDispensed} units</span>
                 </div>
-                <div style="width: 100%; height: 12px; background: #f1f5f9; border-radius: 9999px; overflow: hidden;">
+                <div style="width: 100%; height: 12px; background: var(--bg-muted); border-radius: 9999px; overflow: hidden;">
                   <div style="width: ${Math.max(pct, 5)}%; height: 100%; background: linear-gradient(90deg, #028090 0%, #00a896 100%); border-radius: 9999px;"></div>
                 </div>
               </div>
@@ -2699,8 +2743,8 @@ function renderMonthlyTabHtml(allTxns) {
     ` : ''}
 
     <!-- Monthly Summary Table -->
-    <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
-      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: #f8fafc; display: flex; justify-content: space-between; align-items: center;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
+      <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center;">
         <h4 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--brand-charcoal);">
           Monthly Summary Book
         </h4>
@@ -2712,7 +2756,7 @@ function renderMonthlyTabHtml(allTxns) {
       <div style="overflow-x: auto;">
         <table class="data-table" style="margin: 0;">
           <thead>
-            <tr style="background: #f8fafc; border-bottom: 2px solid var(--border-color);">
+            <tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-color);">
               <th style="font-weight: 700; color: var(--brand-charcoal);">Month / Year</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Transactions</th>
               <th style="font-weight: 700; color: var(--brand-charcoal); text-align: center;">Units Dispensed</th>

@@ -214,7 +214,7 @@ function renderInventoryView(container) {
           style="width: 290px; padding: 0.5rem 0.85rem;"
         />
         <!-- Category Filter Pills (All / Branded / Generic / Flagged) -->
-        <div style="display: inline-flex; align-items: center; gap: 0.35rem; background: #f1f5f9; padding: 3px; border-radius: 8px; border: 1px solid #e2e8f0;">
+        <div style="display: inline-flex; align-items: center; gap: 0.35rem; background: var(--bg-muted); padding: 3px; border-radius: 8px; border: 1px solid var(--border-color);">
           <button type="button" onclick="setInventoryCategoryFilter('ALL')" style="border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; cursor: pointer; background: ${inventoryCategoryFilter === 'ALL' ? 'var(--primary)' : 'transparent'}; color: ${inventoryCategoryFilter === 'ALL' ? '#fff' : '#475569'};">
             All (${items.length.toLocaleString()})
           </button>
@@ -395,7 +395,7 @@ function renderInventoryView(container) {
     <!-- Excel / CSV Import Preview & Validation Modal -->
     <div id="importPreviewModal" class="modal-overlay" style="display: none; align-items: center; justify-content: center; z-index: 10000;">
       <div class="modal-card" style="max-width: 1050px; width: 95vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; padding: 0;">
-        <div class="modal-header" style="padding: 1.25rem 1.5rem; background: #ffffff; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+        <div class="modal-header" style="padding: 1.25rem 1.5rem; background: var(--bg-card); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <div style="width: 38px; height: 38px; border-radius: 8px; background: rgba(2, 128, 144, 0.12); color: var(--primary); display: flex; align-items: center; justify-content: center;">
               <i data-lucide="file-spreadsheet" style="width: 20px; height: 20px;"></i>
@@ -413,9 +413,9 @@ function renderInventoryView(container) {
         <div class="modal-body" style="padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1;">
           <!-- Validation Metrics Bar -->
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem;">
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: var(--radius-sm); padding: 0.75rem 1rem;">
-              <div style="font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Detected Rows</div>
-              <div style="font-size: 1.4rem; font-weight: 900; color: #1e293b;" id="importStatTotal">0</div>
+            <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.75rem 1rem;">
+              <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Total Detected Rows</div>
+              <div style="font-size: 1.4rem; font-weight: 900; color: var(--text-main);" id="importStatTotal">0</div>
             </div>
             <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: var(--radius-sm); padding: 0.75rem 1rem;">
               <div style="font-size: 0.7rem; font-weight: 700; color: #166534; text-transform: uppercase;">New Medicines</div>
@@ -442,7 +442,7 @@ function renderInventoryView(container) {
                 <i data-lucide="shield-alert" style="width: 15px; height: 15px;"></i>
                 <span>Inventory Entry & Duplicate Handling</span>
               </div>
-              <div style="font-size: 0.75rem; color: #374151; margin-top: 2px;">
+              <div style="font-size: 0.75rem; color: var(--brand-charcoal); margin-top: 2px;">
                 Choose how identical medicine names should be handled:
               </div>
             </div>
@@ -463,15 +463,15 @@ function renderInventoryView(container) {
           </div>
 
           <!-- Safety Backup Callout -->
-          <div style="font-size: 0.75rem; color: #4b5563; background: #f9fafb; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 0.5rem 0.75rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 6px;">
+          <div style="font-size: 0.75rem; color: #4b5563; background: var(--bg-subtle); border: 1px dashed var(--border-strong); border-radius: 6px; padding: 0.5rem 0.75rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 6px;">
             <i data-lucide="shield-check" style="width: 14px; height: 14px; color: #028090;"></i>
             <span>Safety Backup: The system will automatically create an instant snapshot of your current inventory before applying changes. Cong's Price is preserved as the primary reference price.</span>
           </div>
 
           <!-- Preview Table -->
-          <div style="border: 1px solid var(--border-color); border-radius: var(--radius-sm); max-height: 380px; overflow-y: auto; background: white;">
+          <div style="border: 1px solid var(--border-color); border-radius: var(--radius-sm); max-height: 380px; overflow-y: auto; background: var(--bg-card);">
             <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.78rem;">
-              <thead style="position: sticky; top: 0; background: #f8fafc; z-index: 2;">
+              <thead style="position: sticky; top: 0; background: var(--bg-subtle); z-index: 2;">
                 <tr>
                   <th style="width: 45px; text-align: center;">#</th>
                   <th style="width: 105px; text-align: center;">Status</th>
@@ -494,7 +494,7 @@ function renderInventoryView(container) {
           </div>
         </div>
 
-        <div class="modal-footer" style="padding: 1rem 1.5rem; background: #f8fafc; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+        <div class="modal-footer" style="padding: 1rem 1.5rem; background: var(--bg-subtle); border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <button type="button" onclick="closeImportPreviewModal()" class="btn-outline">Cancel</button>
           <div style="display: flex; gap: 0.75rem;">
             <button type="button" id="btnConfirmImport" onclick="executeInventoryImport()" class="btn-primary" style="background: var(--primary); display: flex; align-items: center; gap: 0.5rem;">
@@ -901,8 +901,8 @@ function renderInventoryPriceTotalsBar(displayedItems) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return `
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; background: #f8fafc; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 0.55rem 0.85rem;">
-      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, #e2e8f0);">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; background: var(--bg-subtle); border: 1px solid var(--border, var(--border-color)); border-radius: 8px; padding: 0.55rem 0.85rem;">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, var(--border-color));">
         <div>
           <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em;">Total Unit Price</div>
           <div style="font-size: 0.95rem; font-weight: 800; color: var(--text-main);">₱${fmt(sumUnitPrice)}</div>
@@ -913,7 +913,7 @@ function renderInventoryPriceTotalsBar(displayedItems) {
         </div>
       </div>
 
-      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, #e2e8f0);">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, var(--border-color));">
         <div>
           <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em;">Total Net Price</div>
           <div style="font-size: 0.95rem; font-weight: 800; color: var(--text-main);">₱${fmt(sumNetPrice)}</div>
@@ -924,7 +924,7 @@ function renderInventoryPriceTotalsBar(displayedItems) {
         </div>
       </div>
 
-      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, #e2e8f0);">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 0.5rem; border-right: 1px solid var(--border, var(--border-color));">
         <div>
           <div style="font-size: 0.68rem; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 0.03em;">Congs Unit Price</div>
           <div style="font-size: 0.95rem; font-weight: 800; color: var(--primary);">₱${fmt(sumCongUnitPrice)}</div>
@@ -959,7 +959,7 @@ function formatPriceCell(val, rawStr) {
   }
   const num = Number(val || 0);
   if (raw === '' && num === 0) {
-    return `<span style="color: #94a3b8; font-size: 0.75rem;" title="Blank in source Excel">—</span>`;
+    return `<span style="color: var(--text-light); font-size: 0.75rem;" title="Blank in source Excel">—</span>`;
   }
   return `₱${num.toFixed(2)}`;
 }
@@ -1013,15 +1013,15 @@ function renderInventoryTableRows(displayedItems) {
 
     const dosageDisplay = item.dosage
       ? `<span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">• ${escapeHtml(item.dosage)}</span>`
-      : `<span style="font-size: 0.7rem; color: #94a3b8;" title="Dosage blank in Excel">• [No Dosage]</span>`;
+      : `<span style="font-size: 0.7rem; color: var(--text-light);" title="Dosage blank in Excel">• [No Dosage]</span>`;
 
     const formDisplay = (item.dosageForm || item.unit)
-      ? `<span style="font-size: 0.72rem; background: #e2e8f0; color: #334155; padding: 1px 5px; border-radius: 4px; margin-left: 4px; font-weight: 700;" title="Dosage Form">${escapeHtml(item.dosageForm || item.unit)}</span>`
-      : `<span style="font-size: 0.7rem; color: #94a3b8; margin-left: 4px;" title="Dosage Form blank in Excel">[No Form]</span>`;
+      ? `<span style="font-size: 0.72rem; background: var(--border-color); color: var(--brand-charcoal); padding: 1px 5px; border-radius: 4px; margin-left: 4px; font-weight: 700;" title="Dosage Form">${escapeHtml(item.dosageForm || item.unit)}</span>`
+      : `<span style="font-size: 0.7rem; color: var(--text-light); margin-left: 4px;" title="Dosage Form blank in Excel">[No Form]</span>`;
 
     const companyDisplay = (item.company || item.supplier)
-      ? `<span style="font-size: 0.71rem; background: #f1f5f9; color: #475569; padding: 1px 5px; border-radius: 4px; margin-left: 4px; font-weight: 600; border: 1px solid #cbd5e1;" title="Company / Supplier">${escapeHtml(item.company || item.supplier)}</span>`
-      : `<span style="font-size: 0.7rem; color: #94a3b8; margin-left: 4px;" title="Company blank in Excel">[No Company]</span>`;
+      ? `<span style="font-size: 0.71rem; background: var(--bg-muted); color: var(--text-muted); padding: 1px 5px; border-radius: 4px; margin-left: 4px; font-weight: 600; border: 1px solid var(--border-strong);" title="Company / Supplier">${escapeHtml(item.company || item.supplier)}</span>`
+      : `<span style="font-size: 0.7rem; color: var(--text-light); margin-left: 4px;" title="Company blank in Excel">[No Company]</span>`;
 
     let expiryBadgeHtml = '';
     if (!item.expiryDate) {
@@ -1058,11 +1058,11 @@ function renderInventoryTableRows(displayedItems) {
     const initQtyHtml = (rawInitQty !== '' && isNaN(Number(rawInitQty)) && !rawInitQty.includes('+'))
       ? `<span style="color: #dc2626; font-weight: 800;" title="Non-numeric Initial Qty in Excel: ${escapeHtml(rawInitQty)}">${item.beginningStock} ("${escapeHtml(rawInitQty)}" ⚠)</span>`
       : (rawInitQty === '' && item.beginningStock === 0
-        ? `<span style="color: #94a3b8;" title="Blank Initial Qty in Excel">0 (Blank)</span>`
+        ? `<span style="color: var(--text-light);" title="Blank Initial Qty in Excel">0 (Blank)</span>`
         : `${item.beginningStock}`);
 
     const qtyBoxHtml = (item.rawQtyPerBox === '' && qtyBoxVal === 0)
-      ? `<span style="color: #94a3b8; font-size: 0.75rem;" title="Blank QTY/BOX in Excel">—</span>`
+      ? `<span style="color: var(--text-light); font-size: 0.75rem;" title="Blank QTY/BOX in Excel">—</span>`
       : `<span style="font-weight: 600;">${qtyBoxVal}</span>`;
 
     return `
@@ -1097,7 +1097,7 @@ function renderInventoryTableRows(displayedItems) {
             <span style="font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 9999px; background: ${isBranded ? '#dbeafe' : '#dcfce7'}; color: ${isBranded ? '#1e40af' : '#166534'};">
               ${escapeHtml(item.category || 'Branded')}
             </span>
-            ${item.excelRow ? `<span style="font-size: 0.68rem; font-family: monospace; color: #64748b;" title="Source Excel Row">${escapeHtml(item.sourceSheet || '')} #${item.excelRow}</span>` : ''}
+            ${item.excelRow ? `<span style="font-size: 0.68rem; font-family: monospace; color: var(--text-muted);" title="Source Excel Row">${escapeHtml(item.sourceSheet || '')} #${item.excelRow}</span>` : ''}
           </div>
           ${flags.length > 0 ? `
             <div style="margin-top: 3px;">
@@ -1972,14 +1972,14 @@ function renderImportPreviewTable() {
       : `<td class="cong-price-col" style="text-align: right;">₱${d.congPrice.toFixed(2)}</td>`;
 
     return `
-      <tr style="${rowBg} border-bottom: 1px solid #f1f5f9;">
+      <tr style="${rowBg} border-bottom: 1px solid var(--border-light);">
         <td style="text-align: center; color: var(--text-muted); font-size: 0.75rem;">${item.rowIndex}</td>
         <td style="text-align: center;">${badgeHtml}</td>
         <td>
           <div style="font-weight: 800; color: var(--text-main); font-size: 0.85rem; text-transform: uppercase;">
             ${escapeHtml(d.genericName)}
           </div>
-          <div style="font-size: 0.75rem; color: #475569; font-weight: 500;">
+          <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">
             ${escapeHtml(d.brandName)}
           </div>
         </td>
@@ -2049,12 +2049,12 @@ function showImportResultDialog(result, invalidCount) {
   overlay.id = 'importResultOverlay';
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(15,23,42,0.55); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 20000; opacity: 0; transition: opacity 0.2s ease;';
   overlay.innerHTML = `
-    <div style="background: #fff; width: 92%; max-width: 480px; border-radius: 20px; padding: 2rem 1.75rem 1.5rem; text-align: center; box-shadow: 0 25px 60px rgba(15,23,42,0.35); transform: translateY(14px) scale(0.96); transition: transform 0.25s cubic-bezier(.2,.9,.3,1.2);">
+    <div style="background: var(--bg-card); width: 92%; max-width: 480px; border-radius: 20px; padding: 2rem 1.75rem 1.5rem; text-align: center; box-shadow: 0 25px 60px rgba(15,23,42,0.35); transform: translateY(14px) scale(0.96); transition: transform 0.25s cubic-bezier(.2,.9,.3,1.2);">
       <div style="width: 68px; height: 68px; border-radius: 50%; margin: 0 auto 1rem; background: linear-gradient(135deg, #10b981, #059669); display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(16,185,129,0.4);">
         <i data-lucide="check" style="width: 34px; height: 34px; color: #fff; stroke-width: 3;"></i>
       </div>
-      <h3 style="margin: 0; font-size: 1.3rem; font-weight: 800; color: var(--brand-charcoal, #1e293b);">Import Complete</h3>
-      <p style="margin: 0.35rem 0 1.25rem; font-size: 0.85rem; color: var(--text-muted, #64748b);">Your medicine inventory has been updated.</p>
+      <h3 style="margin: 0; font-size: 1.3rem; font-weight: 800; color: var(--brand-charcoal, var(--text-main));">Import Complete</h3>
+      <p style="margin: 0.35rem 0 1.25rem; font-size: 0.85rem; color: var(--text-muted, var(--text-muted));">Your medicine inventory has been updated.</p>
       <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem;">
         ${stat('plus-circle', 'Added', result.addedCount, '#047857', '#ecfdf5')}
         ${stat('refresh-cw', 'Updated', result.updatedCount, '#1d4ed8', '#eff6ff')}
@@ -2063,7 +2063,7 @@ function showImportResultDialog(result, invalidCount) {
         ${stat('skip-forward', 'Skipped', result.skippedCount, '#b45309', '#fffbeb')}
         ${stat('alert-circle', 'Invalid', invalidCount, '#b91c1c', '#fef2f2')}
       </div>
-      <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.75rem; color: #64748b; background: #f8fafc; border-radius: 10px; padding: 0.55rem 0.75rem; margin-bottom: 1.25rem;">
+      <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.75rem; color: var(--text-muted); background: var(--bg-subtle); border-radius: 10px; padding: 0.55rem 0.75rem; margin-bottom: 1.25rem;">
         <i data-lucide="shield-check" style="width: 14px; height: 14px; color: #10b981;"></i>
         A safety backup was created before importing.
       </div>

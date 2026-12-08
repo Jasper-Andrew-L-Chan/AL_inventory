@@ -16,7 +16,7 @@ function renderHomeView(container) {
 
   container.innerHTML = `
     <!-- Top Hero Banner -->
-    <div style="background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%); border-radius: var(--radius-lg); padding: 2.2rem 2.5rem; color: white; margin-bottom: 1.5rem; position: relative; overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid rgba(255, 90, 0, 0.25);">
+    <div style="background: linear-gradient(135deg, #3a3128 0%, #2a231c 100%); border-radius: var(--radius-lg); padding: 2.2rem 2.5rem; color: white; margin-bottom: 1.5rem; position: relative; overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid rgba(255, 90, 0, 0.25);">
       <!-- Glowing warm brand ambient backlight -->
       <div style="position: absolute; right: -60px; top: -60px; width: 320px; height: 320px; background: radial-gradient(circle, rgba(255, 90, 0, 0.35) 0%, rgba(255, 90, 0, 0) 70%); border-radius: 50%; pointer-events: none;"></div>
 
@@ -45,12 +45,12 @@ function renderHomeView(container) {
       <!-- Right illustration placeholder / decorative badges -->
       <div style="position: absolute; right: 2.2rem; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.9rem; z-index: 2;" class="hide-mobile">
         <div style="background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px); padding: 1rem 1.4rem; border-radius: 14px; border: 1px solid rgba(255, 90, 0, 0.3); text-align: right; box-shadow: var(--shadow-md);">
-          <div style="font-size: 0.72rem; color: #94A3B8; text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;">Staff on Duty</div>
+          <div style="font-size: 0.72rem; color: var(--text-light); text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;">Staff on Duty</div>
           <div style="font-size: 1.05rem; font-weight: 800; color: #FFFFFF; margin-top: 2px;">${activeUserName}</div>
           <div style="font-size: 0.75rem; color: #FFA066; font-weight: 600; margin-top: 2px;">${activeUserLicense}</div>
         </div>
         <div style="background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px); padding: 1rem 1.4rem; border-radius: 14px; border: 1px solid rgba(255, 90, 0, 0.3); text-align: right; box-shadow: var(--shadow-md);">
-          <div style="font-size: 0.72rem; color: #94A3B8; text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;">Active Formulary SKUs</div>
+          <div style="font-size: 0.72rem; color: var(--text-light); text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;">Active Formulary SKUs</div>
           <div style="font-size: 1.45rem; font-weight: 900; color: #FF7828; margin-top: 2px;">${metrics.totalSKUs} Products</div>
         </div>
       </div>
@@ -59,7 +59,7 @@ function renderHomeView(container) {
     <!-- Quick Notification Alerts -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
       <!-- Interactive Pharmacy Tutorial Banner -->
-      <div style="background: #ffffff; border-left: 4px solid var(--primary); border-radius: var(--radius-md); padding: 1.1rem 1.25rem; display: flex; align-items: flex-start; justify-content: space-between; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); border-left-width: 4px;">
+      <div style="background: var(--bg-card); border-left: 4px solid var(--primary); border-radius: var(--radius-md); padding: 1.1rem 1.25rem; display: flex; align-items: flex-start; justify-content: space-between; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); border-left-width: 4px;">
         <div style="display: flex; gap: 0.85rem;">
           <div style="color: var(--primary); display: flex; align-items: center;"><i data-lucide="pill" style="width: 24px; height: 24px;"></i></div>
           <div>
@@ -77,7 +77,7 @@ function renderHomeView(container) {
       </div>
 
       <!-- Online Orders & Delivery Integration -->
-      <div style="background: #ffffff; border-left: 4px solid #10b981; border-radius: var(--radius-md); padding: 1.1rem 1.25rem; display: flex; align-items: flex-start; justify-content: space-between; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); border-left-width: 4px;">
+      <div style="background: var(--bg-card); border-left: 4px solid #10b981; border-radius: var(--radius-md); padding: 1.1rem 1.25rem; display: flex; align-items: flex-start; justify-content: space-between; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); border-left-width: 4px;">
         <div style="display: flex; gap: 0.85rem;">
           <div style="color: #10b981; display: flex; align-items: center;"><i data-lucide="arrow-left-right" style="width: 24px; height: 24px;"></i></div>
           <div>
@@ -132,16 +132,16 @@ function renderHomeView(container) {
         </div>
         <div id="links-panel" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-light); font-size: 0.85rem; display: none;">
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem;">
-            <a href="https://ww2.fda.gov.ph/" target="_blank" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); text-decoration: none; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: #fafafa;">
+            <a href="https://ww2.fda.gov.ph/" target="_blank" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); text-decoration: none; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: var(--bg-subtle);">
               <i data-lucide="building-2" style="width: 15px; height: 15px; color: var(--text-muted);"></i> Philippine FDA Portal
             </a>
-            <a href="https://www.bir.gov.ph/" target="_blank" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); text-decoration: none; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: #fafafa;">
+            <a href="https://www.bir.gov.ph/" target="_blank" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); text-decoration: none; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: var(--bg-subtle);">
               <i data-lucide="file-text" style="width: 15px; height: 15px; color: var(--text-muted);"></i> BIR Official Receipts Guidelines
             </a>
-            <div onclick="window.appRouter.navigate('reports')" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: #fafafa;">
+            <div onclick="window.appRouter.navigate('reports')" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: var(--bg-subtle);">
               <i data-lucide="clipboard-list" style="width: 15px; height: 15px; color: var(--text-muted);"></i> Senior / PWD Discount Record Log
             </div>
-            <div onclick="window.appRouter.navigate('inventory')" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: #fafafa;">
+            <div onclick="window.appRouter.navigate('inventory')" style="padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-main); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; background: var(--bg-subtle);">
               <i data-lucide="alert-triangle" style="width: 15px; height: 15px; color: #dc2626;"></i> Drug Expiry Risk Monitoring
             </div>
           </div>

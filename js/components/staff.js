@@ -60,7 +60,7 @@ function renderStaffView(container) {
     </div>
 
     <!-- Access Control Legend / Policy Notice -->
-    <div style="background: #ffffff; border: 1px solid var(--primary-border); border-left: 4px solid var(--primary); border-radius: var(--radius-md); padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; box-shadow: var(--shadow-sm);">
+    <div style="background: var(--bg-card); border: 1px solid var(--primary-border); border-left: 4px solid var(--primary); border-radius: var(--radius-md); padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; box-shadow: var(--shadow-sm);">
       <div style="display: flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--brand-charcoal);">
         <div style="width: 30px; height: 30px; border-radius: 8px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <i data-lucide="shield-check" style="width: 18px; height: 18px;"></i>
@@ -76,10 +76,10 @@ function renderStaffView(container) {
     </div>
 
     <!-- Staff Accounts Table -->
-    <div class="table-container" style="background: white; border-radius: var(--radius-lg); border: 1px solid var(--border-color); box-shadow: var(--shadow-sm); overflow-x: auto;">
+    <div class="table-container" style="background: var(--bg-card); border-radius: var(--radius-lg); border: 1px solid var(--border-color); box-shadow: var(--shadow-sm); overflow-x: auto;">
       <table class="data-table" style="width: 100%; border-collapse: collapse;">
         <thead>
-          <tr style="background: #fafaf9; border-bottom: 2px solid var(--border-color); text-align: left;">
+          <tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-color); text-align: left;">
             <th style="padding: 12px 16px; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Staff / Username</th>
             <th style="padding: 12px 16px; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Account Level</th>
             <th style="padding: 12px 16px; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Designation / Role</th>
@@ -100,13 +100,13 @@ function renderStaffView(container) {
             const perms = Array.isArray(s.permissions) ? s.permissions : [];
             const hasAllPerms = isOwner || isAdmin || perms.length === allPerms.length;
 
-            let levelBadgeStyle = 'background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;';
+            let levelBadgeStyle = 'background: var(--bg-muted); color: var(--text-muted); border: 1px solid var(--border-strong);';
             if (isOwner) levelBadgeStyle = 'background: #fff7ed; color: #c2410c; border: 1px solid #ffedd5;';
             else if (isAdmin) levelBadgeStyle = 'background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe;';
             else levelBadgeStyle = 'background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0;';
 
             return `
-              <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s ease;">
+              <tr style="border-bottom: 1px solid var(--border-light); transition: background 0.15s ease;">
                 <td style="padding: 12px 16px;">
                   <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="width: 36px; height: 36px; border-radius: 50%; background: ${isOwner ? 'var(--primary-gradient)' : (isAdmin ? '#4338ca' : '#ea580c')}; color: white; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.8rem; flex-shrink: 0; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
@@ -138,7 +138,7 @@ function renderStaffView(container) {
                         const def = allPerms.find(ap => ap.id === p);
                         const label = def ? def.label.split(' ')[0] : p;
                         return `
-                          <span style="font-size: 0.68rem; background: #f8fafc; color: var(--text-main); padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0; font-weight: 600; display: inline-flex; align-items: center; gap: 3px;">
+                          <span style="font-size: 0.68rem; background: var(--bg-subtle); color: var(--text-main); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border-color); font-weight: 600; display: inline-flex; align-items: center; gap: 3px;">
                             <i data-lucide="check" style="width: 11px; height: 11px; color: var(--primary);"></i> ${label}
                           </span>
                         `;
@@ -146,7 +146,7 @@ function renderStaffView(container) {
                     </div>
                   `}
                 </td>
-                <td style="padding: 12px 16px; font-family: monospace; font-size: 0.8rem; color: #475569;">
+                <td style="padding: 12px 16px; font-family: monospace; font-size: 0.8rem; color: var(--text-muted);">
                   ${s.license || '-'}
                 </td>
                 <td style="padding: 12px 16px;">
@@ -167,7 +167,7 @@ function renderStaffView(container) {
                       ` : ''}
                     </div>
                   ` : `
-                    <span style="font-size: 0.72rem; color: #94a3b8; font-style: italic;">View Only</span>
+                    <span style="font-size: 0.72rem; color: var(--text-light); font-style: italic;">View Only</span>
                   `}
                 </td>
               </tr>
@@ -182,7 +182,7 @@ function renderStaffView(container) {
       <div class="modal-card" style="max-width: 660px; max-height: 92vh; display: flex; flex-direction: column;">
         <div class="modal-header" style="background: var(--primary-light); border-bottom: 1px solid var(--primary-border);">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <div style="width: 34px; height: 34px; border-radius: 8px; background: white; color: var(--primary); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);">
+            <div style="width: 34px; height: 34px; border-radius: 8px; background: var(--bg-card); color: var(--primary); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);">
               <i data-lucide="user-cog" style="width: 18px; height: 18px;"></i>
             </div>
             <div>

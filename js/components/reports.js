@@ -320,7 +320,7 @@ function renderReportsView(container) {
                 <td style="text-align: right; font-weight: 600;">₱${item.revenue.toFixed(2)}</td>
                 <td style="text-align: right; color: #16a34a; font-weight: 700;">₱${item.profit.toFixed(2)}</td>
                 <td style="text-align: center;">
-                  <span class="badge" style="${(mixStartIdx + idx) < 3 ? 'background: #dcfce7; color: #15803d;' : 'background: #f1f5f9; color: #64748b;'}">
+                  <span class="badge" style="${(mixStartIdx + idx) < 3 ? 'background: #dcfce7; color: #15803d;' : 'background: var(--bg-muted); color: var(--text-muted);'}">
                     ${(mixStartIdx + idx) < 3 ? 'Fast Mover (Class A)' : 'Normal Mover (Class B)'}
                   </span>
                 </td>
@@ -414,7 +414,7 @@ function renderReportsView(container) {
                 <td>${escapeReportHtml(entry.txn.doctorRx || 'Not recorded')}</td>
                 <td>
                   <div style="font-weight: 700;">${escapeReportHtml(entry.txn.encoderName || entry.txn.cashier)}</div>
-                  ${(entry.txn.encoderLicense || entry.txn.cashierLicense) ? `<div style="font-size: 0.72rem; color: #888888;">PRC Lic: ${escapeReportHtml(entry.txn.encoderLicense || entry.txn.cashierLicense)}</div>` : ''}
+                  ${(entry.txn.encoderLicense || entry.txn.cashierLicense) ? `<div style="font-size: 0.72rem; color: var(--text-muted);">PRC Lic: ${escapeReportHtml(entry.txn.encoderLicense || entry.txn.cashierLicense)}</div>` : ''}
                 </td>
               </tr>
             `).join('')}

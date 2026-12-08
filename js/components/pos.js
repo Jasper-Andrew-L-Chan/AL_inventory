@@ -121,7 +121,7 @@ function renderPOSView(container) {
 
       <!-- Right Column: Active Cart & Billing Terminal -->
       <div class="pos-cart">
-        <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: #f8fafc; display: flex; justify-content: space-between; align-items: center;">
+        <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center;">
           <div>
             <h3 style="font-size: 1rem; font-weight: 700; color: var(--text-main);">Prescription &amp; OTC Cart</h3>
             <div style="font-size: 0.75rem; color: var(--text-muted);">
@@ -134,7 +134,7 @@ function renderPOSView(container) {
         </div>
 
         <!-- Customer Classification (Senior/PWD Mandate) -->
-        <div style="padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border-light); background: #ffffff;">
+        <div style="padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border-light); background: var(--bg-card);">
           <label style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 0.4rem;">
             CUSTOMER CLASSIFICATION:
           </label>
@@ -209,9 +209,9 @@ function renderPOSView(container) {
               </div>
               <!-- Qty Steppers -->
               <div style="display: flex; align-items: center; gap: 6px;">
-                <button onclick="updateCartItemQty('${item.id}', -1)" style="width: 24px; height: 24px; border: 1px solid var(--border-color); background: white; border-radius: 4px; cursor: pointer; font-weight: 700;">-</button>
+                <button onclick="updateCartItemQty('${item.id}', -1)" style="width: 24px; height: 24px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: 4px; cursor: pointer; font-weight: 700;">-</button>
                 <span style="font-size: 0.85rem; font-weight: 700; min-width: 20px; text-align: center;">${item.qty}</span>
-                <button onclick="updateCartItemQty('${item.id}', 1)" style="width: 24px; height: 24px; border: 1px solid var(--border-color); background: white; border-radius: 4px; cursor: pointer; font-weight: 700;">+</button>
+                <button onclick="updateCartItemQty('${item.id}', 1)" style="width: 24px; height: 24px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: 4px; cursor: pointer; font-weight: 700;">+</button>
               </div>
               <div style="text-align: right; min-width: 65px; font-size: 0.88rem; font-weight: 700; color: var(--text-main);">
                 ₱${(item.price * item.qty).toFixed(2)}
@@ -221,7 +221,7 @@ function renderPOSView(container) {
         </div>
 
         <!-- Bill Breakdown & Calculations -->
-        <div style="padding: 1rem 1.25rem; background: #f8fafc; border-top: 1px solid var(--border-color);">
+        <div style="padding: 1rem 1.25rem; background: var(--bg-subtle); border-top: 1px solid var(--border-color);">
           <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); margin-bottom: 4px;">
             <span>Subtotal:</span>
             <span>₱${subtotal.toFixed(2)}</span>
@@ -452,11 +452,11 @@ window.renderOfficialReceipt = function(txn) {
       </div>
       <div style="font-size: 0.75rem; margin-bottom: 4px;">
         Encoder: <strong>${txn.encoderName || txn.cashier}</strong>
-        ${(txn.encoderLicense || txn.cashierLicense) ? `<div style="font-size: 0.7rem; color: #888888;">PRC License No. ${txn.encoderLicense || txn.cashierLicense}</div>` : ''}
+        ${(txn.encoderLicense || txn.cashierLicense) ? `<div style="font-size: 0.7rem; color: var(--text-muted);">PRC License No. ${txn.encoderLicense || txn.cashierLicense}</div>` : ''}
       </div>
 
       ${txn.customerId ? `
-        <div style="font-size: 0.75rem; background: #e2e8f0; padding: 2px 4px; margin-bottom: 4px;">
+        <div style="font-size: 0.75rem; background: var(--border-color); padding: 2px 4px; margin-bottom: 4px;">
           DISCOUNT TYPE: ${txn.customerType} | ID: ${txn.customerId}
         </div>
       ` : ''}
@@ -465,7 +465,7 @@ window.renderOfficialReceipt = function(txn) {
 
       <table style="width: 100%; font-size: 0.75rem; border-collapse: collapse;">
         <thead>
-          <tr style="text-align: left; border-bottom: 1px solid #cbd5e1;">
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-strong);">
             <th>ITEM</th>
             <th style="text-align: center;">QTY</th>
             <th style="text-align: right;">PRICE</th>
@@ -497,7 +497,7 @@ window.renderOfficialReceipt = function(txn) {
             <span>-₱${txn.discountAmount.toFixed(2)}</span>
           </div>
         ` : ''}
-        <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 0.95rem; margin-top: 4px; border-top: 1px solid #cbd5e1; padding-top: 4px;">
+        <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 0.95rem; margin-top: 4px; border-top: 1px solid var(--border-strong); padding-top: 4px;">
           <span>TOTAL AMOUNT DUE:</span>
           <span>₱${txn.netTotal.toFixed(2)}</span>
         </div>
@@ -509,7 +509,7 @@ window.renderOfficialReceipt = function(txn) {
 
       <div style="border-top: 1px dashed #64748b; margin: 10px 0;"></div>
 
-      <div style="text-align: center; font-size: 0.7rem; color: #64748b;">
+      <div style="text-align: center; font-size: 0.7rem; color: var(--text-muted);">
         <div>THIS SERVES AS AN OFFICIAL RECEIPT</div>
         <div>Thank you for choosing ${settings.pharmacyName}!</div>
         <div>Keep your medicines in a cool, dry place.</div>

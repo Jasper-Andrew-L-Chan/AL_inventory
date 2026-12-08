@@ -394,7 +394,7 @@ ${metrics.transactionCount === 0 ? `
                           ${data.qty} <span style="font-size: 0.7rem; font-weight: 600; color: var(--text-muted);">dispensed</span>
                         </span>
                       </div>
-                      <div class="progress-track-bg" style="width: 100%; height: 5px; background: #f1f5f9; border-radius: 9999px; overflow: hidden;">
+                      <div class="progress-track-bg" style="width: 100%; height: 5px; background: var(--bg-muted); border-radius: 9999px; overflow: hidden;">
                         <div style="width: ${percent}%; height: 100%; background: linear-gradient(90deg, #f97316, #ea580c); border-radius: 9999px;"></div>
                       </div>
                     </div>
@@ -536,14 +536,14 @@ ${metrics.transactionCount === 0 ? `
         <div style="max-height: 480px; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm); margin-bottom: 0.85rem;">
           <table class="data-table" style="font-size: 0.82rem; margin: 0;">
             <thead style="position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-              <tr style="background: #f8fafc; color: var(--text-muted); font-size: 0.76rem; text-transform: uppercase;">
-                <th style="background: #f8fafc;">Time & Date</th>
-                <th style="background: #f8fafc;">Receipt / Ref</th>
-                <th style="background: #f8fafc;">Customer</th>
-                <th style="background: #f8fafc;">Medicine Dispensed</th>
-                <th style="background: #f8fafc; text-align: center;">Qty</th>
-                <th style="background: #f8fafc; text-align: right;">Unit Price</th>
-                <th style="background: #f8fafc; text-align: right;">Total Sold</th>
+              <tr style="background: var(--bg-subtle); color: var(--text-muted); font-size: 0.76rem; text-transform: uppercase;">
+                <th style="background: var(--bg-subtle);">Time & Date</th>
+                <th style="background: var(--bg-subtle);">Receipt / Ref</th>
+                <th style="background: var(--bg-subtle);">Customer</th>
+                <th style="background: var(--bg-subtle);">Medicine Dispensed</th>
+                <th style="background: var(--bg-subtle); text-align: center;">Qty</th>
+                <th style="background: var(--bg-subtle); text-align: right;">Unit Price</th>
+                <th style="background: var(--bg-subtle); text-align: right;">Total Sold</th>
               </tr>
             </thead>
             <tbody>

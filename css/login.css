@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0b1120;
+  background: #161310;
   overflow-y: auto;
   padding: 1.5rem;
   transition: opacity 0.35s ease, transform 0.35s ease;
@@ -70,8 +70,8 @@
   position: relative;
   z-index: 10;
   width: 100%;
-  background: #111827;
-  border: 1px solid #1f2937;
+  background: #1d1a16;
+  border: 1px solid #2c2721;
   border-radius: 20px;
   padding: 2.25rem 2rem;
   box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -136,14 +136,14 @@
 
 .login-divider {
   height: 1px;
-  background: #1f2937;
+  background: #2c2721;
   margin-bottom: 1.25rem;
 }
 
 .login-title {
   font-size: 1.45rem;
   font-weight: 800;
-  color: #f8fafc;
+  color: #e6ded2;
   letter-spacing: -0.02em;
   margin-bottom: 0.25rem;
   text-align: center;
@@ -151,7 +151,7 @@
 
 .login-subtitle {
   font-size: 0.85rem;
-  color: #94a3b8;
+  color: #aba091;
   text-align: center;
   margin-bottom: 1.25rem;
 }
@@ -180,7 +180,7 @@
   display: block;
   font-size: 0.78rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: #cfc5b6;
   margin-bottom: 0.35rem;
 }
 
@@ -193,7 +193,7 @@
 .login-input-icon {
   position: absolute;
   left: 0.85rem;
-  color: #64748b;
+  color: #857a6c;
   pointer-events: none;
 }
 
@@ -201,23 +201,23 @@
   width: 100%;
   padding: 0.68rem 2.5rem 0.68rem 2.45rem;
   font-size: 0.88rem;
-  border: 1.5px solid #334155;
+  border: 1.5px solid #3b342c;
   border-radius: 10px;
-  color: #f8fafc;
-  background: #0f172a;
+  color: #e6ded2;
+  background: #181512;
   outline: none;
   transition: all 0.15s ease;
   font-family: inherit;
 }
 
 .login-input::placeholder {
-  color: #475569;
+  color: #50473c;
 }
 
 .login-input:focus {
   border-color: #ff5a00;
   box-shadow: 0 0 0 3px rgba(255, 90, 0, 0.2);
-  background: #0b1120;
+  background: #161310;
 }
 
 .login-eye-btn {
@@ -225,7 +225,7 @@
   right: 0.75rem;
   background: none;
   border: none;
-  color: #64748b;
+  color: #857a6c;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -236,7 +236,7 @@
 }
 
 .login-eye-btn:hover {
-  color: #cbd5e1;
+  color: #cfc5b6;
 }
 
 /* Primary Submit Button */
@@ -274,7 +274,7 @@
 .login-demo {
   margin-top: 1.4rem;
   padding-top: 1.1rem;
-  border-top: 1px dashed #1f2937;
+  border-top: 1px dashed #2c2721;
   text-align: center;
 }
 
@@ -283,7 +283,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #64748b;
+  color: #857a6c;
   margin-bottom: 0.6rem;
 }
 
@@ -295,9 +295,9 @@
 }
 
 .login-demo-pill {
-  background: #1e293b;
-  border: 1px solid #334155;
-  color: #cbd5e1;
+  background: #221e1a;
+  border: 1px solid #3b342c;
+  color: #cfc5b6;
   padding: 0.3rem 0.65rem;
   border-radius: 6px;
   font-size: 0.75rem;
@@ -318,6 +318,6 @@
 .login-footer-note {
   margin-top: 1.25rem;
   font-size: 0.72rem;
-  color: #64748b;
+  color: #857a6c;
   text-align: center;
 }
