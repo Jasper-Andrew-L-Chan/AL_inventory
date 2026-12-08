@@ -141,6 +141,11 @@ function renderInventoryView(container) {
         </button>
         <input type="file" id="inventoryImportFileInput" accept=".xlsx,.xls,.csv" style="display: none;" onchange="handleInventoryFileSelect(event)" />
 
+        <button onclick="downloadStocksAndPrices()" class="btn-primary" style="display: flex; align-items: center; gap: 0.5rem;">
+          <i data-lucide="download" style="width: 15px; height: 15px;"></i>
+          <span>Download Stocks &amp; Prices</span>
+        </button>
+
         <button onclick="exportInventoryToCSV()" class="btn-outline" style="display: flex; align-items: center; gap: 0.5rem;">
           <i data-lucide="download" style="width: 15px; height: 15px;"></i>
           <span>Export Stock CSV</span>
@@ -1432,6 +1437,52 @@ window.handleSaveDetailedMedicine = function(e) {
 
 // ── CSV Export & Import ──────────────────────────────────────────────────────
 
+/** Excel file of every medicine (ignores on-screen filters) with its stock counts and prices. */
+window.downloadStocksAndPrices = function() {
+  if (!window.XLSX) {
+    alert('The Excel library did not load. Please check your internet connection and refresh.');
+    return;
+  }
+
+  const headers = ['Category', 'Generic Name', 'Brand Name', 'Dosage', 'Form', 'Company', 'Expiry',
+    'Initial Qty', 'Added', 'Deducted', 'Current Stock', 'Unit Price', 'Net Price', 'QTY/BOX', "Cong's Unit", "Cong's Price"];
+  const priceColumns = [11, 12, 14, 15];
+  const num = value => Number(value) || 0;
+
+  const items = [...window.pharmacyStore.getItems()].sort((a, b) =>
+    String(a.genericName || '').localeCompare(String(b.genericName || '')) ||
+    String(a.brandName || '').localeCompare(String(b.brandName || '')));
+
+  const rows = items.map(i => [
+    i.category || '',
+    i.genericName || '',
+    i.brandName || '',
+    i.dosage || '',
+    i.dosageForm || i.unit || '',
+    i.company || i.supplier || '',
+    formatExpiryMonthYear(i.expiryDate) || '',
+    num(i.beginningStock !== undefined ? i.beginningStock : i.currentStock),
+    num(i.addedStock),
+    num(i.deductedStock),
+    num(i.currentStock),
+    num(i.unitPrice !== undefined ? i.unitPrice : i.costPrice),
+    num(i.netPrice),
+    num(i.qtyPerBox),
+    num(i.congUnitPrice),
+    num(i.congPrice)
+  ]);
+
+  const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  rows.forEach((row, r) => {
+    priceColumns.forEach(c => { sheet[XLSX.utils.encode_cell({ r: r + 1, c })].z = '#,##0.00'; });
+  });
+  sheet['!cols'] = [10, 30, 26, 12, 10, 20, 10, 11, 8, 10, 13, 11, 11, 9, 11, 12].map(wch => ({ wch }));
+
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'Stocks & Prices');
+  XLSX.writeFile(book, `AffordaLabs_Stocks_Prices_${new Date().toISOString().split('T')[0]}.xlsx`);
+};
+
 window.exportInventoryToCSV = function() {
   const items = window.pharmacyStore.getItems();
   const headers = ['ID,Category,Generic Name,Brand Name,Dosage,Dosage Form,Initial Qty,Current Stock,Expiry Date,Unit Price,Net Price,QTY/BOX,Selling Price,Cong\'s Unit Price,Cong\'s Price,Company,Batch Lot,Flags'];
@@ -1456,10 +1507,10 @@ window.exportInventoryToCSV = function() {
     `"${(Array.isArray(i.flags) ? i.flags.join('; ') : '').replace(/"/g, '""')}"`
   ].join(','));
 
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
-  const encodedUri = encodeURI(csvContent);
+  // A Blob keeps the whole file; in a data: URI the first "#" (e.g. #DIV/0!) would cut it off
+  const blob = new Blob(['﻿' + [headers, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
+  link.setAttribute('href', URL.createObjectURL(blob));
   link.setAttribute('download', `AffordaLabs_Inventory_${new Date().toISOString().split('T')[0]}.csv`);
   document.body.appendChild(link);
   link.click();
