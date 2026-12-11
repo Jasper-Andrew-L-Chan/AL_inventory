@@ -610,6 +610,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Date & Ref</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Day</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Customer / Barangay</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Insulin</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Medicines Supplied</th>
@@ -622,6 +623,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <td><input type="text" id="txnSearchInput_date" placeholder="Search date..." value="${escapeHtml(txnSearchFilters.date || '')}" oninput="updateTxnFilter('date', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td></td>
               <td><input type="text" id="txnSearchInput_customer" placeholder="Search customer / brgy..." value="${escapeHtml(txnSearchFilters.customer || '')}" oninput="updateTxnFilter('customer', this.value)" class="table-search-input" style="width: 135px;" /></td>
+              <td></td>
               <td><input type="text" id="txnSearchInput_receipt" placeholder="Search ref..." value="${escapeHtml(txnSearchFilters.receipt || '')}" oninput="updateTxnFilter('receipt', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td><input type="text" id="txnSearchInput_encoder" placeholder="Search encoder..." value="${escapeHtml(txnSearchFilters.encoder || '')}" oninput="updateTxnFilter('encoder', this.value)" class="table-search-input" style="width: 110px;" /></td>
               <td><input type="text" id="txnSearchInput_items" placeholder="Search medicines..." value="${escapeHtml(txnSearchFilters.items || '')}" oninput="updateTxnFilter('items', this.value)" class="table-search-input" style="width: 180px;" /></td>
@@ -638,7 +640,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           <tbody>
             ${totalTxnCount === 0 ? `
               <tr>
-                <td colspan="9" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+                <td colspan="10" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
                   <div style="margin-bottom: 0.5rem; display: flex; justify-content: center;">
                     <i data-lucide="refresh-cw" style="width: 36px; height: 36px; color: var(--border-color);"></i>
                   </div>
@@ -694,6 +696,13 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                           GL: ₱${Number(t.budget).toFixed(2)}
                         </div>
                       ` : ''}
+                    </td>
+                    <td style="vertical-align: top; padding-top: 0.75rem;">
+                      <select class="checker-select" style="margin-top: 0;" onchange="handleTxnInsulinChange('${t.id}', this)" aria-label="Insulin type, receipt ${escapeHtml(t.receiptNo || '')}">
+                        <option value="">Select insulin…</option>
+                        ${getInsulinOptions(t.insulinType).map(n => `<option value="${escapeHtml(n)}" ${t.insulinType === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+                        <option value="__add__">+ Add new type…</option>
+                      </select>
                     </td>
                     <td style="font-family: monospace; font-weight: 700; color: var(--brand-charcoal);">
                       ${t.receiptNo}
@@ -771,7 +780,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                   <!-- Expanded Details Row -->
                   ${isExpanded ? `
                     <tr style="background: var(--bg-subtle);">
-                      <td colspan="9" style="padding: 1rem 1.5rem;">
+                      <td colspan="10" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
                             Transaction Breakdown: ${t.receiptNo} (${formatDateMMDDYY(t.date)} ${t.time})
@@ -874,7 +883,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           groupedHtml += `
                     <!-- Barangay Group Heading Banner -->
                     <tr class="brgy-group-header-row ${isUnspecified ? '' : 'brgy-active'}">
-                      <td colspan="9" style="padding: 0.65rem 1rem;">
+                      <td colspan="10" style="padding: 0.65rem 1rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <span class="brgy-group-icon">
@@ -2094,6 +2103,32 @@ window.handleTxnCheckerChange = function (txnId, select) {
   renderTransactionsView(document.getElementById('main-content'));
 };
 
+// Insulin types typed in via '+ Add new type…' are saved in the shared settings, so nobody retypes them.
+function getInsulinOptions(current) {
+  const saved = window.pharmacyStore.getSettings().insulinTypes;
+  const names = Array.isArray(saved) ? [...saved] : [];
+  if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) names.push(current);
+  return names;
+}
+
+window.handleTxnInsulinChange = function (txnId, select) {
+  let name = select.value;
+  if (name === '__add__') {
+    name = (window.prompt('Type the insulin type:') || '').trim().replace(/s+/g, ' ');
+    if (!name) { renderTransactionsView(document.getElementById('main-content')); return; }
+    const existing = getInsulinOptions('').find(n => n.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      name = existing;
+    } else {
+      const settings = window.pharmacyStore.getSettings();
+      settings.insulinTypes = [...(Array.isArray(settings.insulinTypes) ? settings.insulinTypes : []), name];
+      window.pharmacyStore.saveSettings(settings);
+    }
+  }
+  window.pharmacyStore.setTransactionInsulin(txnId, name);
+  renderTransactionsView(document.getElementById('main-content'));
+};
+
 window.handleTxnDayChange = function (txnId, select) {
   select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
   const row = select.closest('tr');
@@ -2158,8 +2193,6 @@ window.exportTransactionsCSV = async function () {
     'QTY',
     'CONG PRICE',
     'CONGS UNIT',
-    'UNIT',
-    'UNIT TOTAL',
     'CONGS UNIT TOTAL',
     "CONG'S TOTAL",
     'TOTAL',
@@ -2224,10 +2257,6 @@ window.exportTransactionsCSV = async function () {
           ? Number(item.congUnitPrice)
           : Number(matchedInv ? (matchedInv.congUnitPrice || 0) : 0);
 
-        const unit = (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) > 0)
-          ? Number(item.unitPrice)
-          : Number(matchedInv ? (matchedInv.unitPrice || matchedInv.costPrice || 0) : 0);
-
         rows.push([
           isFirst ? barangay : '',
           isFirst ? customer : '',
@@ -2237,8 +2266,6 @@ window.exportTransactionsCSV = async function () {
           qty,
           cong,
           congUnit,
-          unit,
-          qty * unit,
           qty * congUnit,
           qty * cong,
           isFirst ? grandTotal : '',
@@ -2254,7 +2281,7 @@ window.exportTransactionsCSV = async function () {
   const sheet = xlsx.utils.aoa_to_sheet(table);
   const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
-  const moneyColumns = [3, 6, 7, 8, 9, 10, 11, 12];
+  const moneyColumns = [3, 6, 7, 8, 9, 10];
 
   table.forEach((row, r) => {
     row.forEach((value, c) => {
@@ -2266,7 +2293,7 @@ window.exportTransactionsCSV = async function () {
       if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
     });
   });
-  sheet['!cols'] = [16, 26, 14, 11, 46, 7, 12, 12, 10, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
+  sheet['!cols'] = [16, 26, 14, 11, 46, 7, 12, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');

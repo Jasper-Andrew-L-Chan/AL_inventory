@@ -934,6 +934,17 @@ class PharmacyStore {
     return txn;
   }
 
+  /** Save the insulin type for a transaction; stock is not touched. */
+  setTransactionInsulin(txnId, insulinType) {
+    const txns = this.getTransactions();
+    const txn = txns.find(t => t.id === txnId);
+    if (!txn) return null;
+    txn.insulinType = insulinType || '';
+    this.saveTransactions(txns);
+    this.enqueue({ type: 'txn.put', txn });
+    return txn;
+  }
+
   refundTransaction(txnId, reason = 'Void / Return') {
     const txns = this.getTransactions();
     const txn = txns.find(t => t.id === txnId);
