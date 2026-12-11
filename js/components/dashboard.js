@@ -676,10 +676,7 @@ function generateDashboardChartData(txns, period, selDate) {
     txns.forEach(t => {
       const net = Number(t.netTotal || 0);
       let hourNum = 12; // default midday
-      const encodedAt = window.pharmacyStore.getEncodedTimestamp(t);
-      if (encodedAt) {
-        hourNum = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date(encodedAt))) % 24;
-      } else if (t.time) {
+      if (t.time) {
         const match = t.time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
         if (match) {
           let h = parseInt(match[1], 10);
@@ -706,7 +703,7 @@ function generateDashboardChartData(txns, period, selDate) {
       const str = dashboardShiftDate(selDate, -i);
       const label = dashboardLongDate(str).replace(/,? \d{4}$/, '');
       const dayTotal = txns
-        .filter(t => window.pharmacyStore.getEncodedDateStr(t) === str)
+        .filter(t => String(t.date || '').slice(0, 10) === str)
         .reduce((sum, t) => sum + Number(t.netTotal || 0), 0);
       days.push({ label, total: dayTotal });
     }
@@ -720,7 +717,7 @@ function generateDashboardChartData(txns, period, selDate) {
       const mStr = d.toISOString().slice(0, 7);
       const label = d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' });
       const mTotal = txns
-        .filter(t => window.pharmacyStore.getEncodedDateStr(t).startsWith(mStr))
+        .filter(t => (t.date || '').startsWith(mStr))
         .reduce((sum, t) => sum + Number(t.netTotal || 0), 0);
       months.push({ label, total: mTotal });
     }

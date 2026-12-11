@@ -40,9 +40,11 @@ let txnSearchFilters = {
 };
 let txnCurrentTab = 'DETAILS';
 let txnGroupByBarangay = true; // Toggle to group In-Out transactions by Barangay
+// The logs open on today's date (Manila time); 'Clear Date' shows every day.
+const txnTodayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 let txnDateRange = {
-  from: '',
-  to: ''
+  from: txnTodayStr,
+  to: txnTodayStr
 };
 let expandedTxnId = null;
 let editingTxnId = null; // Track transaction being edited & restocked

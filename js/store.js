@@ -993,20 +993,6 @@ class PharmacyStore {
     return true;
   }
 
-  /** Moment (ms) a transaction was entered into the system; 0 for old records without one. */
-  getEncodedTimestamp(t) {
-    const ok = n => Number(n) > 1e12 ? Number(n) : 0;
-    if (!t) return 0;
-    const m = typeof t.id === 'string' ? /^txn-(d+)/.exec(t.id) : null;
-    return ok(t._ord) || (m ? ok(m[1]) : 0);
-  }
-
-  /** Date (YYYY-MM-DD, Manila) the transaction was encoded; falls back to its own date. */
-  getEncodedDateStr(t) {
-    const ts = this.getEncodedTimestamp(t);
-    return ts ? this.getManilaDateStr(new Date(ts)) : String((t && t.date) || '').slice(0, 10);
-  }
-
   /** Calendar date (YYYY-MM-DD) in Philippine time (Asia/Manila). */
   getManilaDateStr(d = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -1037,8 +1023,8 @@ class PharmacyStore {
     const day = dateStr || this.getManilaDateStr();
     const everyTxn = this.getTransactions();
     const allNonRefunded = everyTxn.filter(t => t.status !== 'Refunded');
-    const txns = allNonRefunded.filter(t => this.getEncodedDateStr(t) === day);
-    const refundedToday = everyTxn.filter(t => t.status === 'Refunded' && this.getEncodedDateStr(t) === day);
+    const txns = allNonRefunded.filter(t => String(t.date || '').slice(0, 10) === day);
+    const refundedToday = everyTxn.filter(t => t.status === 'Refunded' && String(t.date || '').slice(0, 10) === day);
     const items = this.getItems();
     const itemsLookup = new Map(items.map(i => [i.id, i]));
 
