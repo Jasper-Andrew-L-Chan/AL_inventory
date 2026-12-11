@@ -966,7 +966,7 @@ function formatPriceCell(val, rawStr) {
   if (raw === '' && num === 0) {
     return `<span style="color: var(--text-light); font-size: 0.75rem;" title="Blank in source Excel">—</span>`;
   }
-  return `₱${num.toFixed(2)}`;
+  return `₱${fmtMoney(num)}`;
 }
 
 function renderInventoryTableRows(displayedItems) {
@@ -2015,12 +2015,12 @@ function renderImportPreviewTable() {
     const hasCongWarning = item.warnings && item.warnings.length > 0;
     const congPriceCell = hasCongWarning
       ? `<td style="text-align: right; background: #fff7ed; border-left: 2px solid #ea580c; border-right: 2px solid #ea580c;" title="${item.warnings.join('; ')}">
-           <span style="font-weight: 800; color: #c2410c;">₱${d.congPrice.toFixed(2)}</span>
+           <span style="font-weight: 800; color: #c2410c;">₱${fmtMoney(d.congPrice)}</span>
            <div style="font-size: 0.68rem; color: #ea580c; font-weight: 700; display: flex; align-items: center; justify-content: flex-end; gap: 2px;">
              <i data-lucide="alert-triangle" style="width: 10px; height: 10px;"></i> Missing / 0
            </div>
          </td>`
-      : `<td class="cong-price-col" style="text-align: right;">₱${d.congPrice.toFixed(2)}</td>`;
+      : `<td class="cong-price-col" style="text-align: right;">₱${fmtMoney(d.congPrice)}</td>`;
 
     return `
       <tr style="${rowBg} border-bottom: 1px solid var(--border-light);">
@@ -2039,9 +2039,9 @@ function renderImportPreviewTable() {
           <div style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(d.dosageForm)}</div>
         </td>
         <td style="text-align: right; font-weight: 700;">${d.initialQty}</td>
-        <td style="text-align: right;">₱${d.unitPrice.toFixed(2)}</td>
-        <td style="text-align: right;">₱${d.netPrice.toFixed(2)}</td>
-        <td style="text-align: right; font-weight: 700; color: var(--primary);">₱${d.sellingPrice.toFixed(2)}</td>
+        <td style="text-align: right;">₱${fmtMoney(d.unitPrice)}</td>
+        <td style="text-align: right;">₱${fmtMoney(d.netPrice)}</td>
+        <td style="text-align: right; font-weight: 700; color: var(--primary);">₱${fmtMoney(d.sellingPrice)}</td>
         ${congPriceCell}
         <td style="text-align: center;">${d.qtyPerBox}</td>
         <td>${escapeHtml(d.expiryDate)}</td>

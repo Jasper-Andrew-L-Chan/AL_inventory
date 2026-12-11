@@ -89,7 +89,7 @@ function renderCashDrawerView(container) {
           </div>
         </div>
         <div id="openingFloatDisplay" style="font-size: 1.75rem; font-weight: 800; color: #ea580c; margin: 0.35rem 0 0.5rem 0;">
-          ₱${openingFloatVal.toFixed(2)}
+          ₱${fmtMoney(openingFloatVal)}
         </div>
         <form onsubmit="handleSetOpeningFloat(event)" style="display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.45rem;">
           <div class="opening-float-input-wrap" style="position: relative; flex: 1; display: flex; align-items: center;">
@@ -137,7 +137,7 @@ function renderCashDrawerView(container) {
           </div>
         </div>
         <div style="font-size: 1.75rem; font-weight: 800; color: #10b981; margin: 0.4rem 0;">
-          ₱${cashSales.toFixed(2)}
+          ₱${fmtMoney(cashSales)}
         </div>
         <div style="font-size: 0.74rem; color: var(--text-muted);">${txns.length} registered cash sale receipt(s)</div>
       </div>
@@ -152,10 +152,10 @@ function renderCashDrawerView(container) {
           </div>
         </div>
         <div id="expectedInDrawerDisplay" style="font-size: 1.75rem; font-weight: 800; color: var(--primary); margin: 0.4rem 0;">
-          ₱${currentExpected.toFixed(2)}
+          ₱${fmtMoney(currentExpected)}
         </div>
         <div style="font-size: 0.74rem; color: var(--text-muted);">
-          Net Expected (Float + Shift Sales${cashOutTotal > 0 ? ` - ₱${cashOutTotal.toFixed(2)} Cash Out` : ''})
+          Net Expected (Float + Shift Sales${cashOutTotal > 0 ? ` - ₱${fmtMoney(cashOutTotal)} Cash Out` : ''})
         </div>
       </div>
     </div>
@@ -229,7 +229,7 @@ function renderCashDrawerView(container) {
               </div>
               <div style="display: flex; align-items: center; gap: 0.75rem;">
                 <span style="font-size: 0.9rem; font-weight: 800; color: ${adj.type === 'in' ? '#ea580c' : '#ef4444'};">
-                  ${adj.type === 'in' ? '+' : '-'}₱${Number(adj.amount || 0).toFixed(2)}
+                  ${adj.type === 'in' ? '+' : '-'}₱${fmtMoney(Number(adj.amount || 0))}
                 </span>
                 <button onclick="handleRemoveDrawerAdjustment('${adj.id}')" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; border-radius: 6px; padding: 4px 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Remove this adjustment">
                   <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Remove
@@ -250,7 +250,7 @@ function renderCashDrawerView(container) {
               </div>
               <div style="display: flex; align-items: center; gap: 0.75rem;">
                 <span style="font-size: 0.9rem; font-weight: 800; color: #10b981;">
-                  +₱${Number(t.netTotal || 0).toFixed(2)}
+                  +₱${fmtMoney(Number(t.netTotal || 0))}
                 </span>
                 <button onclick="handleRemoveCashReceiptFromShift('${t.id}')" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; border-radius: 6px; padding: 4px 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Remove this cash sale record from the current shift drawer">
                   <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Remove
@@ -457,15 +457,15 @@ window.handleCashCount = function() {
     .filter(a => a.type === 'out')
     .reduce((sum, a) => sum + Number(a.amount || 0), 0);
   const currentExpected = Math.max(0, Number(drawer.openingFloat || 0) + cashSales - cashOutTotal);
-  const actual = prompt(`Enter physical cash count currently in drawer (Expected: ₱${currentExpected.toFixed(2)}):`, currentExpected.toFixed(2));
+  const actual = prompt(`Enter physical cash count currently in drawer (Expected: ₱${fmtMoney(currentExpected)}):`, currentExpected.toFixed(2));
   if (actual && !isNaN(Number(actual))) {
     const diff = Number(actual) - currentExpected;
     if (Math.abs(diff) < 0.01) {
-      alert(`✓ Perfect Match! Physical count of ₱${Number(actual).toFixed(2)} balances exactly with expected cash.`);
+      alert(`✓ Perfect Match! Physical count of ₱${fmtMoney(Number(actual))} balances exactly with expected cash.`);
     } else if (diff > 0) {
-      alert(`⚠️ Cash Overage: ₱${Math.abs(diff).toFixed(2)} extra in drawer compared to system records.`);
+      alert(`⚠️ Cash Overage: ₱${fmtMoney(Math.abs(diff))} extra in drawer compared to system records.`);
     } else {
-      alert(`⚠️ Cash Shortage: ₱${Math.abs(diff).toFixed(2)} missing compared to system records.`);
+      alert(`⚠️ Cash Shortage: ₱${fmtMoney(Math.abs(diff))} missing compared to system records.`);
     }
   }
 };

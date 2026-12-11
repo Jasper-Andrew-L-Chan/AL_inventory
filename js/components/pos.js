@@ -112,7 +112,7 @@ function renderPOSView(container) {
               </div>
               <div style="margin-top: 0.75rem; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px dashed var(--border-light); padding-top: 0.4rem;">
                 <span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${item.batchLot}</span>
-                <span style="font-size: 1.05rem; font-weight: 800; color: #0f766e;">₱${Number(item.sellingPrice).toFixed(2)}</span>
+                <span style="font-size: 1.05rem; font-weight: 800; color: #0f766e;">₱${fmtMoney(Number(item.sellingPrice))}</span>
               </div>
             </div>
           `).join('')}
@@ -204,7 +204,7 @@ function renderPOSView(container) {
                   ${item.isRx ? '<span style="color: #ef4444; font-size: 0.7rem; font-weight: 700; margin-left: 4px;">[Rx]</span>' : ''}
                 </div>
                 <div style="font-size: 0.75rem; color: var(--text-muted);">
-                  ₱${item.price.toFixed(2)} / ${item.unit}
+                  ₱${fmtMoney(item.price)} / ${item.unit}
                 </div>
               </div>
               <!-- Qty Steppers -->
@@ -214,7 +214,7 @@ function renderPOSView(container) {
                 <button onclick="updateCartItemQty('${item.id}', 1)" style="width: 24px; height: 24px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: 4px; cursor: pointer; font-weight: 700;">+</button>
               </div>
               <div style="text-align: right; min-width: 65px; font-size: 0.88rem; font-weight: 700; color: var(--text-main);">
-                ₱${(item.price * item.qty).toFixed(2)}
+                ₱${fmtMoney((item.price * item.qty))}
               </div>
             </div>
           `).join('')}
@@ -224,24 +224,24 @@ function renderPOSView(container) {
         <div style="padding: 1rem 1.25rem; background: var(--bg-subtle); border-top: 1px solid var(--border-color);">
           <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); margin-bottom: 4px;">
             <span>Subtotal:</span>
-            <span>₱${subtotal.toFixed(2)}</span>
+            <span>₱${fmtMoney(subtotal)}</span>
           </div>
 
           ${discountAmount > 0 ? `
             <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: #16a34a; font-weight: 600; margin-bottom: 4px;">
               <span>Senior/PWD 20% + VAT Exemption:</span>
-              <span>-₱${discountAmount.toFixed(2)}</span>
+              <span>-₱${fmtMoney(discountAmount)}</span>
             </div>
           ` : `
             <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px;">
               <span>VAT 12% (Included):</span>
-              <span>₱${vatAmount.toFixed(2)}</span>
+              <span>₱${fmtMoney(vatAmount)}</span>
             </div>
           `}
 
           <div style="display: flex; justify-content: space-between; font-size: 1.2rem; font-weight: 800; color: #028090; padding-top: 6px; border-top: 1px solid var(--border-color); margin-bottom: 0.75rem;">
             <span>Net Payable:</span>
-            <span>₱${netTotal.toFixed(2)}</span>
+            <span>₱${fmtMoney(netTotal)}</span>
           </div>
 
           <!-- Payment Options -->
@@ -277,7 +277,7 @@ function renderPOSView(container) {
               </div>
               <div style="display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 700; color: #dc2626;">
                 <span>Change:</span>
-                <span>₱${changeDue.toFixed(2)}</span>
+                <span>₱${fmtMoney(changeDue)}</span>
               </div>
             </div>
           ` : ''}
@@ -477,8 +477,8 @@ window.renderOfficialReceipt = function(txn) {
             <tr>
               <td>${i.name}</td>
               <td style="text-align: center;">${i.qty}</td>
-              <td style="text-align: right;">${i.price.toFixed(2)}</td>
-              <td style="text-align: right;">${(i.price * i.qty).toFixed(2)}</td>
+              <td style="text-align: right;">${fmtMoney(i.price)}</td>
+              <td style="text-align: right;">${fmtMoney(i.price * i.qty)}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -489,17 +489,17 @@ window.renderOfficialReceipt = function(txn) {
       <div style="font-size: 0.78rem;">
         <div style="display: flex; justify-content: space-between;">
           <span>SUBTOTAL:</span>
-          <span>₱${txn.subtotal.toFixed(2)}</span>
+          <span>₱${fmtMoney(txn.subtotal)}</span>
         </div>
         ${txn.discountAmount > 0 ? `
           <div style="display: flex; justify-content: space-between; color: #16a34a; font-weight: 700;">
             <span>SENIOR / PWD DISCOUNT:</span>
-            <span>-₱${txn.discountAmount.toFixed(2)}</span>
+            <span>-₱${fmtMoney(txn.discountAmount)}</span>
           </div>
         ` : ''}
         <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 0.95rem; margin-top: 4px; border-top: 1px solid var(--border-strong); padding-top: 4px;">
           <span>TOTAL AMOUNT DUE:</span>
-          <span>₱${txn.netTotal.toFixed(2)}</span>
+          <span>₱${fmtMoney(txn.netTotal)}</span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-top: 4px;">
           <span>PAYMENT METHOD:</span>

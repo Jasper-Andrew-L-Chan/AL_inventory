@@ -438,7 +438,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
               ${inventoryItems.map(item => {
     const congP = Number(item.congPrice || 0);
     const sellP = Number(item.sellingPrice || 0);
-    const displayPrice = congP > 0 ? `Cong: ₱${congP.toFixed(2)}` : `₱${sellP.toFixed(2)}`;
+    const displayPrice = congP > 0 ? `Cong: ₱${fmtMoney(congP)}` : `₱${fmtMoney(sellP)}`;
     return `<option value="${escapeHtml(getMedicineDisplayName(item))}" data-id="${item.id}">[${item.currentStock > 0 ? item.currentStock + ' in stock' : 'OUT OF STOCK'}] ${displayPrice}</option>`;
   }).join('')}
             </datalist>
@@ -446,7 +446,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
               ${inventoryItems.map(item => {
     const congP = Number(item.congPrice || 0);
     const sellP = Number(item.sellingPrice || 0);
-    const priceLabel = congP > 0 ? `Cong: ₱${congP.toFixed(2)}` : `₱${sellP.toFixed(2)}`;
+    const priceLabel = congP > 0 ? `Cong: ₱${fmtMoney(congP)}` : `₱${fmtMoney(sellP)}`;
     return `<option value="${escapeHtml(getMedicineDisplayName(item))}" data-id="${item.id}">(${item.currentStock} in stock, ${priceLabel})</option>`;
   }).join('')}
             </datalist>
@@ -482,7 +482,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
             <div>
               <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Total Amount (Cong's Price):</span>
               <span id="formGrandTotalSelling" style="font-size: 1.15rem; font-weight: 800; color: var(--primary); margin-left: 0.35rem;">
-                ₱${formGrandTotalSelling.toFixed(2)}
+                ₱${fmtMoney(formGrandTotalSelling)}
               </span>
             </div>
             <div id="budgetAlertContainer">
@@ -490,8 +490,8 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
                 <div style="padding: 0.25rem 0.65rem; border-radius: 4px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; ${isOverBudget ? 'background: #fee2e2; color: #b91c1c;' : 'background: #ecfdf5; color: #047857;'}">
                   <i data-lucide="${isOverBudget ? 'alert-triangle' : 'check'}" style="width: 13px; height: 13px;"></i>
                   <span>${isOverBudget
-        ? `Over Budget by ₱${(formGrandTotalSelling - customerBudget).toFixed(2)}`
-        : `Within Budget (₱${(customerBudget - formGrandTotalSelling).toFixed(2)} remaining)`}</span>
+        ? `Over Budget by ₱${fmtMoney((formGrandTotalSelling - customerBudget))}`
+        : `Within Budget (₱${fmtMoney((customerBudget - formGrandTotalSelling))} remaining)`}</span>
                 </div>
               ` : ''}
             </div>
@@ -693,7 +693,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       ` : ''}
                       ${t.budget > 0 ? `
                         <div style="font-size: 0.7rem; color: var(--primary); font-weight: 600;">
-                          GL: ₱${Number(t.budget).toFixed(2)}
+                          GL: ₱${fmtMoney(Number(t.budget))}
                         </div>
                       ` : ''}
                     </td>
@@ -745,7 +745,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       </div>
                     </td>
                     <td style="text-align: right; font-weight: 800; font-size: 0.95rem; color: var(--text-main);">
-                      ₱${Number(t.netTotal).toFixed(2)}
+                      ₱${fmtMoney(Number(t.netTotal))}
                       ${isRefunded ? '<div style="font-size: 0.68rem; color: #ef4444;">VOIDED / RESTOCKED</div>' : ''}
                     </td>
                     <td style="text-align: center;">
@@ -788,7 +788,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                           <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.6rem;">
                             <strong>Customer:</strong> ${escapeHtml(t.customerName)} | 
                             <strong>Barangay:</strong> ${escapeHtml(t.barangay || 'N/A')} | 
-                            <strong>GL:</strong> ${t.budget ? '₱' + Number(t.budget).toFixed(2) : 'N/A'} |
+                            <strong>GL:</strong> ${t.budget ? '₱' + fmtMoney(t.budget) : 'N/A'} |
                             <strong>Encoder:</strong> ${escapeHtml(encName)} ${encLicense ? `<span style="color: var(--text-muted);">(PRC: ${escapeHtml(encLicense)})</span>` : ''}
                           </div>
 
@@ -827,11 +827,11 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                                     ${isSub ? '<span style="color: #b45309; font-size: 0.7rem;"> (Substitute)</span>' : ''}
                                   </td>
                                   <td style="padding: 6px 8px; text-align: center; font-weight: 700;">${itemQty}</td>
-                                  <td style="padding: 6px 8px; text-align: right;">₱${resolvedUnit.toFixed(2)}</td>
-                                  <td style="padding: 6px 8px; text-align: right; color: #ea580c; font-weight: 600;">₱${resolvedCongUnit.toFixed(2)}</td>
-                                  <td style="padding: 6px 8px; text-align: right; color: #0284c7; font-weight: 600; background: rgba(224, 242, 254, 0.25);">₱${resolvedCong.toFixed(2)}</td>
-                                  <td style="padding: 6px 8px; text-align: right; font-weight: 600;">₱${(itemQty * resolvedCongUnit).toFixed(2)}</td>
-                                  <td style="padding: 6px 8px; text-align: right; font-weight: 700;">₱${(itemQty * resolvedCong).toFixed(2)}</td>
+                                  <td style="padding: 6px 8px; text-align: right;">₱${fmtMoney(resolvedUnit)}</td>
+                                  <td style="padding: 6px 8px; text-align: right; color: #ea580c; font-weight: 600;">₱${fmtMoney(resolvedCongUnit)}</td>
+                                  <td style="padding: 6px 8px; text-align: right; color: #0284c7; font-weight: 600; background: rgba(224, 242, 254, 0.25);">₱${fmtMoney(resolvedCong)}</td>
+                                  <td style="padding: 6px 8px; text-align: right; font-weight: 600;">₱${fmtMoney((itemQty * resolvedCongUnit))}</td>
+                                  <td style="padding: 6px 8px; text-align: right; font-weight: 700;">₱${fmtMoney((itemQty * resolvedCong))}</td>
                                 </tr>
                               `;}).join('')}
                             </tbody>
@@ -839,7 +839,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                               <tr>
                                 <td colspan="7" style="text-align: right; font-weight: 700; padding: 6px 8px;">Total:</td>
                                 <td style="text-align: right; font-weight: 800; font-size: 0.88rem; color: var(--primary); padding: 6px 8px;">
-                                  ₱${Number(t.netTotal).toFixed(2)}
+                                  ₱${fmtMoney(Number(t.netTotal))}
                                 </td>
                               </tr>
                             </tfoot>
@@ -1088,9 +1088,9 @@ function renderMedRowHtml(row, idx, inventoryItems) {
                 <span><strong>Category:</strong> ${escapeHtml(selectedItem.category || 'General')}</span>
                 <span><strong>Unit:</strong> ${escapeHtml(selectedItem.unit || 'unit')}</span>
                 <span><strong>Batch:</strong> ${escapeHtml(selectedItem.batchLot || 'N/A')}</span>
-                <span><strong>Cost:</strong> ₱${Number(selectedItem.costPrice || 0).toFixed(2)}</span>
-                <span><strong>Cong's Unit:</strong> <strong style="color: #ea580c;">₱${Number(selectedItem.congUnitPrice || 0).toFixed(2)}</strong></span>
-                <span><strong>Cong's Price:</strong> <strong style="color: #0369a1; font-weight: 800;">₱${Number(selectedItem.congPrice || 0).toFixed(2)}</strong></span>
+                <span><strong>Cost:</strong> ₱${fmtMoney(Number(selectedItem.costPrice || 0))}</span>
+                <span><strong>Cong's Unit:</strong> <strong style="color: #ea580c;">₱${fmtMoney(Number(selectedItem.congUnitPrice || 0))}</strong></span>
+                <span><strong>Cong's Price:</strong> <strong style="color: #0369a1; font-weight: 800;">₱${fmtMoney(Number(selectedItem.congPrice || 0))}</strong></span>
                 ${(!selectedItem.congPrice || Number(selectedItem.congPrice) <= 0) ? `
                   <span style="color: #ea580c; font-weight: 700;">⚠ Missing Cong's Price</span>
                 ` : ''}
@@ -1219,7 +1219,7 @@ function renderMedRowHtml(row, idx, inventoryItems) {
 
       <!-- Total Selling Price -->
       <td id="row-totalSellingPrice-${row.id}" style="text-align: right; vertical-align: top; padding-top: 1.1rem; font-weight: 800; color: var(--primary); font-size: 0.92rem;">
-        ₱${(Number(row.totalSellingPrice) || 0).toFixed(2)}
+        ₱${fmtMoney((Number(row.totalSellingPrice) || 0))}
       </td>
 
       <!-- Remove Row Action -->
@@ -1535,7 +1535,7 @@ window.updateMedRowField = function (rowId, field, val) {
 
   const totalSellingEl = document.getElementById(`row-totalSellingPrice-${row.id}`);
   if (totalSellingEl) {
-    totalSellingEl.textContent = `₱${(Number(row.totalSellingPrice) || 0).toFixed(2)}`;
+    totalSellingEl.textContent = `₱${fmtMoney((Number(row.totalSellingPrice) || 0))}`;
   }
 
   // Update summary bar totals live
@@ -1551,7 +1551,7 @@ window.updateMedRowField = function (rowId, field, val) {
 
   const grandSellingEl = document.getElementById('formGrandTotalSelling');
   if (grandSellingEl) {
-    grandSellingEl.textContent = `₱${formGrandTotalSelling.toFixed(2)}`;
+    grandSellingEl.textContent = `₱${fmtMoney(formGrandTotalSelling)}`;
   }
 
   const budgetContainer = document.getElementById('budgetAlertContainer');
@@ -1561,8 +1561,8 @@ window.updateMedRowField = function (rowId, field, val) {
         <div style="padding: 0.25rem 0.65rem; border-radius: 4px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; ${isOverBudget ? 'background: #fee2e2; color: #b91c1c;' : 'background: #ecfdf5; color: #047857;'}">
           <i data-lucide="${isOverBudget ? 'alert-triangle' : 'check'}" style="width: 13px; height: 13px;"></i>
           <span>${isOverBudget
-          ? `Over Budget by ₱${(formGrandTotalSelling - customerBudget).toFixed(2)}`
-          : `Within Budget (₱${(customerBudget - formGrandTotalSelling).toFixed(2)} remaining)`}</span>
+          ? `Over Budget by ₱${fmtMoney((formGrandTotalSelling - customerBudget))}`
+          : `Within Budget (₱${fmtMoney((customerBudget - formGrandTotalSelling))} remaining)`}</span>
         </div>
       `;
       if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -2430,7 +2430,7 @@ function renderHourlyTabHtml(allTxns) {
       <div class="card" style="margin-bottom: 0; padding: 1.1rem 1.25rem; border-left: 4px solid #f59e0b;">
         <div style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Peak Activity Interval</div>
         <div style="font-size: 1.3rem; font-weight: 900; color: #b45309; margin: 0.35rem 0 0.2rem 0;">${peakSlot.label}</div>
-        <div style="font-size: 0.75rem; color: var(--text-muted);">₱${peakSlot.totalAmount.toFixed(2)} (${peakSlot.unitsDispensed} units)</div>
+        <div style="font-size: 0.75rem; color: var(--text-muted);">₱${fmtMoney(peakSlot.totalAmount)} (${peakSlot.unitsDispensed} units)</div>
       </div>
     </div>
 
@@ -2457,7 +2457,7 @@ function renderHourlyTabHtml(allTxns) {
     return `
             <div style="display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 6px;">
               <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-main);">${s.totalAmount > 0 ? `₱${Math.round(s.totalAmount)}` : ''}</div>
-              <div style="width: 100%; max-width: 42px; height: ${Math.max(pct, 4)}%; background: ${s === peakSlot && s.totalAmount > 0 ? 'linear-gradient(180deg, #f59e0b 0%, #d97706 100%)' : 'linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%)'}; border-radius: 4px 4px 0 0; transition: height 0.3s ease;" title="${s.label}: ₱${s.totalAmount.toFixed(2)} (${s.unitsDispensed} units)"></div>
+              <div style="width: 100%; max-width: 42px; height: ${Math.max(pct, 4)}%; background: ${s === peakSlot && s.totalAmount > 0 ? 'linear-gradient(180deg, #f59e0b 0%, #d97706 100%)' : 'linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%)'}; border-radius: 4px 4px 0 0; transition: height 0.3s ease;" title="${s.label}: ₱${fmtMoney(s.totalAmount)} (${s.unitsDispensed} units)"></div>
               <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">
                 ${s.label.split(' - ')[0]}
               </div>
@@ -2627,7 +2627,7 @@ function renderDailyInOutViewHtml(dailyData) {
     return `
               <div style="flex: 1; min-width: 45px; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 4px;">
                 <span style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">₱${Math.round(d.totalSales)}</span>
-                <div style="width: 100%; max-width: 36px; height: ${Math.max(pct, 6)}%; background: linear-gradient(180deg, #028090 0%, #004e64 100%); border-radius: 4px 4px 0 0;" title="${d.date}: ₱${d.totalSales.toFixed(2)} (${d.unitsDispensed} units)"></div>
+                <div style="width: 100%; max-width: 36px; height: ${Math.max(pct, 6)}%; background: linear-gradient(180deg, #028090 0%, #004e64 100%); border-radius: 4px 4px 0 0;" title="${d.date}: ₱${fmtMoney(d.totalSales)} (${d.unitsDispensed} units)"></div>
                 <span style="font-size: 0.68rem; color: var(--text-muted); font-weight: 600; white-space: nowrap;">${formatDateMMDDYY(d.date).slice(0, 5)}</span>
               </div>
             `;

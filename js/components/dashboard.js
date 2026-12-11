@@ -231,7 +231,7 @@ function renderDashboardView(container) {
           </div>
           <div class="kpi-val kpi-val-sky">${metrics.itemsDispensed} <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">units</span></div>
           <div class="kpi-footnote">
-            <span>Avg ₱${metrics.transactionCount ? (metrics.netSales / metrics.transactionCount).toFixed(2) : '0.00'} / transaction</span>
+            <span>Avg ₱${metrics.transactionCount ? fmtMoney(metrics.netSales / metrics.transactionCount) : '0.00'} / transaction</span>
           </div>
         </div>
 
@@ -258,7 +258,7 @@ function renderDashboardView(container) {
               <i data-lucide="rotate-ccw" style="width: 17px; height: 17px;"></i>
             </div>
           </div>
-          <div class="kpi-val kpi-val-purple">₱${metrics.totalRefunds.toFixed(2)}</div>
+          <div class="kpi-val kpi-val-purple">₱${fmtMoney(metrics.totalRefunds)}</div>
           <div class="kpi-footnote">
             <i data-lucide="smile" style="width: 13px; height: 13px; color: #16a34a;"></i>
             <span>${isToday ? 'Zero customer return issues today' : (metrics.totalRefunds > 0 ? 'Voided / refunded on this date' : 'No returns on this date')}</span>
@@ -569,10 +569,10 @@ ${metrics.transactionCount === 0 ? `
                     ${item.qty}
                   </td>
                   <td style="text-align: right; color: var(--text-muted);">
-                    ₱${item.sellingPrice.toFixed(2)}
+                    ₱${fmtMoney(item.sellingPrice)}
                   </td>
                   <td style="text-align: right; font-weight: 800; color: var(--primary);">
-                    ₱${item.totalPrice.toFixed(2)}
+                    ₱${fmtMoney(item.totalPrice)}
                   </td>
                 </tr>
               `).join('')}
@@ -676,7 +676,10 @@ function generateDashboardChartData(txns, period, selDate) {
     txns.forEach(t => {
       const net = Number(t.netTotal || 0);
       let hourNum = 12; // default midday
-      if (t.time) {
+      const encodedAt = window.pharmacyStore.getEncodedTimestamp(t);
+      if (encodedAt) {
+        hourNum = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date(encodedAt))) % 24;
+      } else if (t.time) {
         const match = t.time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
         if (match) {
           let h = parseInt(match[1], 10);
@@ -703,7 +706,7 @@ function generateDashboardChartData(txns, period, selDate) {
       const str = dashboardShiftDate(selDate, -i);
       const label = dashboardLongDate(str).replace(/,? \d{4}$/, '');
       const dayTotal = txns
-        .filter(t => String(t.date || '').slice(0, 10) === str)
+        .filter(t => window.pharmacyStore.getEncodedDateStr(t) === str)
         .reduce((sum, t) => sum + Number(t.netTotal || 0), 0);
       days.push({ label, total: dayTotal });
     }
@@ -717,7 +720,7 @@ function generateDashboardChartData(txns, period, selDate) {
       const mStr = d.toISOString().slice(0, 7);
       const label = d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' });
       const mTotal = txns
-        .filter(t => (t.date || '').startsWith(mStr))
+        .filter(t => window.pharmacyStore.getEncodedDateStr(t).startsWith(mStr))
         .reduce((sum, t) => sum + Number(t.netTotal || 0), 0);
       months.push({ label, total: mTotal });
     }

@@ -141,7 +141,7 @@ function renderReportsView(container) {
       badgeFg: '#15803d',
       ref: t.receiptNo || t.id,
       actor,
-      details: `${t.customerName || 'Walk-in'} • ${(t.items || []).length} item(s) • ₱${Number(t.netTotal || 0).toFixed(2)}`
+      details: `${t.customerName || 'Walk-in'} • ${(t.items || []).length} item(s) • ₱${fmtMoney(Number(t.netTotal || 0))}`
     });
     if (t.editedAt) {
       auditEntries.push({
@@ -152,7 +152,7 @@ function renderReportsView(container) {
         badgeFg: '#b45309',
         ref: t.receiptNo || t.id,
         actor,
-        details: `Updated order for ${t.customerName || 'Walk-in'} • ₱${Number(t.netTotal || 0).toFixed(2)}`
+        details: `Updated order for ${t.customerName || 'Walk-in'} • ₱${fmtMoney(Number(t.netTotal || 0))}`
       });
     }
     if (t.status === 'Refunded') {
@@ -164,7 +164,7 @@ function renderReportsView(container) {
         badgeFg: '#b91c1c',
         ref: t.receiptNo || t.id,
         actor,
-        details: `${t.refundReason || 'Void / Customer return'} • Restocked ₱${Number(t.netTotal || 0).toFixed(2)}`
+        details: `${t.refundReason || 'Void / Customer return'} • Restocked ₱${fmtMoney(Number(t.netTotal || 0))}`
       });
     }
   });
@@ -179,7 +179,7 @@ function renderReportsView(container) {
         badgeFg: adj.type === 'in' ? '#0369a1' : '#c2410c',
         ref: 'DRAWER',
         actor: adj.by || drawer.openedBy || 'Cashier',
-        details: `${adj.reason || 'Adjustment'} • ₱${Number(adj.amount || 0).toFixed(2)}`
+        details: `${adj.reason || 'Adjustment'} • ₱${fmtMoney(Number(adj.amount || 0))}`
       });
     });
   }
@@ -226,7 +226,7 @@ function renderReportsView(container) {
               Profit and COGS by Item
             </h3>
             <div style="font-size: 0.85rem; color: #10b981; font-weight: 600;">
-              ${topItem ? `Top profit item: ${escapeReportHtml(topItem.brandName || topItem.name)} with ₱${topItem.profit.toFixed(2)}` : `No completed sales recorded for ${dateLabel}`}
+              ${topItem ? `Top profit item: ${escapeReportHtml(topItem.brandName || topItem.name)} with ₱${fmtMoney(topItem.profit)}` : `No completed sales recorded for ${dateLabel}`}
             </div>
             <div style="font-size: 0.75rem; color: var(--text-muted);">
               ${dateLabel} (12:00am - 11:59pm)
@@ -316,9 +316,9 @@ function renderReportsView(container) {
                 </td>
                 <td style="font-size: 0.78rem;">${escapeReportHtml(item.category || '')}</td>
                 <td style="text-align: right; font-weight: 600;">${item.unitsSold}</td>
-                <td style="text-align: right; color: #0284c7;">₱${item.cogs.toFixed(2)}</td>
-                <td style="text-align: right; font-weight: 600;">₱${item.revenue.toFixed(2)}</td>
-                <td style="text-align: right; color: #16a34a; font-weight: 700;">₱${item.profit.toFixed(2)}</td>
+                <td style="text-align: right; color: #0284c7;">₱${fmtMoney(item.cogs)}</td>
+                <td style="text-align: right; font-weight: 600;">₱${fmtMoney(item.revenue)}</td>
+                <td style="text-align: right; color: #16a34a; font-weight: 700;">₱${fmtMoney(item.profit)}</td>
                 <td style="text-align: center;">
                   <span class="badge" style="${(mixStartIdx + idx) < 3 ? 'background: #dcfce7; color: #15803d;' : 'background: var(--bg-muted); color: var(--text-muted);'}">
                     ${(mixStartIdx + idx) < 3 ? 'Fast Mover (Class A)' : 'Normal Mover (Class B)'}
@@ -372,10 +372,10 @@ function renderReportsView(container) {
                 <td style="font-family: monospace; font-weight: 700;">${escapeReportHtml(t.receiptNo)}</td>
                 <td><span class="badge" style="background: #fef3c7; color: #b45309;">${escapeReportHtml(t.customerType)}</span></td>
                 <td style="font-family: monospace; font-weight: 600;">${escapeReportHtml(t.customerId || 'ID-ON-FILE')}</td>
-                <td style="text-align: right;">₱${Number(t.subtotal || 0).toFixed(2)}</td>
-                <td style="text-align: right; color: var(--text-muted);">₱${(Number(t.subtotal || 0) - (Number(t.subtotal || 0) / 1.12)).toFixed(2)}</td>
-                <td style="text-align: right; color: #16a34a; font-weight: 700;">₱${Number(t.discountAmount || 0).toFixed(2)}</td>
-                <td style="text-align: right; font-weight: 800;">₱${Number(t.netTotal || 0).toFixed(2)}</td>
+                <td style="text-align: right;">₱${fmtMoney(Number(t.subtotal || 0))}</td>
+                <td style="text-align: right; color: var(--text-muted);">₱${fmtMoney((Number(t.subtotal || 0) - (Number(t.subtotal || 0) / 1.12)))}</td>
+                <td style="text-align: right; color: #16a34a; font-weight: 700;">₱${fmtMoney(Number(t.discountAmount || 0))}</td>
+                <td style="text-align: right; font-weight: 800;">₱${fmtMoney(Number(t.netTotal || 0))}</td>
               </tr>
             `).join('')}
           </tbody>
