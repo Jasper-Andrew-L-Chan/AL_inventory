@@ -39,12 +39,10 @@ let txnSearchFilters = {
   total: ''
 };
 let txnCurrentTab = 'DETAILS';
-let txnGroupByBarangay = true; // Toggle to group In-Out transactions by Barangay
-// The logs open on today's date (Manila time); 'Clear Date' shows every day.
-const txnTodayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+let txnGroupByBarangay = false; // Toggle to group In-Out transactions by Barangay
 let txnDateRange = {
-  from: txnTodayStr,
-  to: txnTodayStr
+  from: '',
+  to: ''
 };
 let expandedTxnId = null;
 let editingTxnId = null; // Track transaction being edited & restocked
@@ -248,6 +246,14 @@ function renderTransactionsView(container) {
     if (txnDateRange.to && t.date && t.date > txnDateRange.to) return false;
     return true;
   });
+
+  // Newest encoded first (the moment it was entered, not the receive date). Records without one keep their order.
+  const encodedAt = t => {
+    const ok = n => (Number(n) > 1e12 ? Number(n) : 0);
+    const m = typeof t.id === 'string' ? /^txn-(d+)/.exec(t.id) : null;
+    return ok(t._ord) || (m ? ok(m[1]) : 0);
+  };
+  filteredTxns.sort((a, b) => encodedAt(b) - encodedAt(a));
 
   // Keep customers of the same Barangay together (stable sort preserves order within a barangay)
   if (txnGroupByBarangay) sortTxnsByBarangay(filteredTxns);
