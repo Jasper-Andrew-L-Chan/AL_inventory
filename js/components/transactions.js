@@ -2116,6 +2116,7 @@ window.exportTransactionsCSV = async function () {
   const headers = [
     'BARANGAY',
     'NAME',
+    'RECEIPT NO.',
     'GL',
     'DESCRIPTION',
     'QTY',
@@ -2194,6 +2195,7 @@ window.exportTransactionsCSV = async function () {
         rows.push([
           isFirst ? barangay : '',
           isFirst ? customer : '',
+          isFirst ? (t.receiptNo || '') : '',
           isFirst ? gl : '',
           desc,
           qty,
@@ -2216,7 +2218,7 @@ window.exportTransactionsCSV = async function () {
   const sheet = xlsx.utils.aoa_to_sheet(table);
   const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
-  const moneyColumns = [2, 5, 6, 7, 8, 9, 10, 11];
+  const moneyColumns = [3, 6, 7, 8, 9, 10, 11, 12];
 
   table.forEach((row, r) => {
     row.forEach((value, c) => {
@@ -2228,7 +2230,7 @@ window.exportTransactionsCSV = async function () {
       if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
     });
   });
-  sheet['!cols'] = [16, 26, 11, 46, 7, 12, 12, 10, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
+  sheet['!cols'] = [16, 26, 14, 11, 46, 7, 12, 12, 10, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
