@@ -47,7 +47,8 @@ let txnDateRange = {
 let expandedTxnId = null;
 let editingTxnId = null; // Track transaction being edited & restocked
 let txnHistoryPage = 1;
-const TXN_PAGE_SIZE = 10;
+const TXN_PAGE_SIZE = 20;
+let txnVisibleCount = TXN_PAGE_SIZE; // In-Out Logs grow as the user scrolls instead of paging
 
 // Local state for the customer transaction entry form
 let currentTxnForm = {
@@ -259,12 +260,9 @@ function renderTransactionsView(container) {
   if (txnGroupByBarangay) sortTxnsByBarangay(filteredTxns);
 
   const totalTxnCount = filteredTxns.length;
-  const totalTxnPages = Math.ceil(totalTxnCount / TXN_PAGE_SIZE) || 1;
-  if (txnHistoryPage > totalTxnPages) txnHistoryPage = totalTxnPages;
-  if (txnHistoryPage < 1) txnHistoryPage = 1;
-
-  const startTxnIdx = (txnHistoryPage - 1) * TXN_PAGE_SIZE;
-  const pageTxns = filteredTxns.slice(startTxnIdx, startTxnIdx + TXN_PAGE_SIZE);
+  const totalTxnPages = 1;
+  const startTxnIdx = 0;
+  const pageTxns = filteredTxns.slice(0, txnVisibleCount);
 
   const nowStr = new Date().toISOString().split('T')[0];
 
@@ -610,7 +608,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
 
     <!-- Data Table of In - Out Transactions -->
     <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
-      <div id="inOutTableScrollBox" style="max-height: 520px; overflow-y: auto; overflow-x: auto;">
+      <div id="inOutTableScrollBox" data-total="${totalTxnCount}" onscroll="handleTxnLogsScroll(this)" style="max-height: 520px; overflow-y: auto; overflow-x: auto;">
         <table class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
             <tr style="background: var(--bg-subtle); color: var(--text-main); border-bottom: 2px solid var(--border-color);">
@@ -928,61 +926,13 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
         </table>
       </div>
 
-      <!-- Pagination Footer -->
+      <!-- Footer: logs load more as you scroll -->
       ${totalTxnCount > 0 ? `
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); background: var(--bg-subtle); flex-wrap: wrap; gap: 0.75rem;">
           <div style="font-size: 0.8rem; color: var(--text-muted);">
-            Showing <strong>${startTxnIdx + 1}</strong> to <strong>${Math.min(startTxnIdx + TXN_PAGE_SIZE, totalTxnCount)}</strong> of <strong>${totalTxnCount}</strong> transactions
+            Showing <strong>${pageTxns.length}</strong> of <strong>${totalTxnCount}</strong> transactions
           </div>
-
-          <div style="display: flex; align-items: center; gap: 0.35rem;">
-            <!-- First Page -->
-            <button 
-              onclick="handleTxnHistoryPageChange(1)" 
-              class="btn-outline" 
-              style="padding: 4px 8px; font-size: 0.75rem; font-weight: 700;" 
-              ${txnHistoryPage === 1 ? 'disabled style="opacity: 0.4; cursor: not-allowed; padding: 4px 8px; font-size: 0.75rem;"' : ''}
-              title="First Page"
-            >
-              «
-            </button>
-
-            <!-- Previous Page -->
-            <button 
-              onclick="handleTxnHistoryPageChange(${txnHistoryPage - 1})" 
-              class="btn-outline" 
-              style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700;" 
-              ${txnHistoryPage === 1 ? 'disabled style="opacity: 0.4; cursor: not-allowed; padding: 4px 10px; font-size: 0.75rem;"' : ''}
-            >
-              ‹ Prev
-            </button>
-
-            <!-- Page Number Indicator -->
-            <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-main); padding: 0 0.5rem;">
-              Page ${txnHistoryPage} of ${totalTxnPages}
-            </span>
-
-            <!-- Next Page -->
-            <button 
-              onclick="handleTxnHistoryPageChange(${txnHistoryPage + 1})" 
-              class="btn-outline" 
-              style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700;" 
-              ${txnHistoryPage === totalTxnPages ? 'disabled style="opacity: 0.4; cursor: not-allowed; padding: 4px 10px; font-size: 0.75rem;"' : ''}
-            >
-              Next ›
-            </button>
-
-            <!-- Last Page -->
-            <button 
-              onclick="handleTxnHistoryPageChange(${totalTxnPages})" 
-              class="btn-outline" 
-              style="padding: 4px 8px; font-size: 0.75rem; font-weight: 700;" 
-              ${txnHistoryPage === totalTxnPages ? 'disabled style="opacity: 0.4; cursor: not-allowed; padding: 4px 8px; font-size: 0.75rem;"' : ''}
-              title="Last Page"
-            >
-              »
-            </button>
-          </div>
+          ${pageTxns.length < totalTxnCount ? '<div style="font-size: 0.75rem; color: var(--text-muted);">Scroll down to load more</div>' : ''}
         </div>
       ` : ''}
     </div>
@@ -1996,6 +1946,7 @@ window.switchTxnTab = function (tab) {
 window.toggleTxnGroupByBarangay = function () {
   txnGroupByBarangay = !txnGroupByBarangay;
   txnHistoryPage = 1;
+  txnVisibleCount = TXN_PAGE_SIZE;
   renderTransactionsView(document.getElementById('main-content'));
 };
 
@@ -2036,6 +1987,7 @@ function normalizeBarangayName(raw) {
 window.updateTxnFilter = function (key, val) {
   txnSearchFilters[key] = val;
   txnHistoryPage = 1;
+  txnVisibleCount = TXN_PAGE_SIZE;
   const activeEl = document.activeElement;
   const activeId = activeEl ? activeEl.id : null;
   const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
@@ -2067,6 +2019,7 @@ window.clearAllTxnSearchFilters = function () {
     total: ''
   };
   txnHistoryPage = 1;
+  txnVisibleCount = TXN_PAGE_SIZE;
   renderTransactionsView(document.getElementById('main-content'));
 };
 
@@ -2097,7 +2050,7 @@ window.handleTxnCheckerChange = function (txnId, select) {
   let name = select.value;
   if (name === '__add__') {
     name = (window.prompt('Type the full name of the checker:') || '').trim().replace(/\s+/g, ' ');
-    if (!name) { renderTransactionsView(document.getElementById('main-content')); return; }
+    if (!name) { rerenderLogsKeepScroll(); return; }
     const existing = getCheckerOptions('').find(n => n.toLowerCase() === name.toLowerCase());
     if (existing) {
       name = existing;
@@ -2108,8 +2061,17 @@ window.handleTxnCheckerChange = function (txnId, select) {
     }
   }
   window.pharmacyStore.setTransactionChecker(txnId, name);
-  renderTransactionsView(document.getElementById('main-content'));
+  rerenderLogsKeepScroll();
 };
+
+// Re-draw the logs without jumping back to the top of the scrolling table
+function rerenderLogsKeepScroll() {
+  const box = document.getElementById('inOutTableScrollBox');
+  const top = box ? box.scrollTop : 0;
+  renderTransactionsView(document.getElementById('main-content'));
+  const fresh = document.getElementById('inOutTableScrollBox');
+  if (fresh) fresh.scrollTop = top;
+}
 
 // Insulin types typed in via '+ Add new type…' are saved in the shared settings, so nobody retypes them.
 function getInsulinOptions(current) {
@@ -2123,7 +2085,7 @@ window.handleTxnInsulinChange = function (txnId, select) {
   let name = select.value;
   if (name === '__add__') {
     name = (window.prompt('Type the insulin type:') || '').trim().replace(/s+/g, ' ');
-    if (!name) { renderTransactionsView(document.getElementById('main-content')); return; }
+    if (!name) { rerenderLogsKeepScroll(); return; }
     const existing = getInsulinOptions('').find(n => n.toLowerCase() === name.toLowerCase());
     if (existing) {
       name = existing;
@@ -2134,7 +2096,7 @@ window.handleTxnInsulinChange = function (txnId, select) {
     }
   }
   window.pharmacyStore.setTransactionInsulin(txnId, name);
-  renderTransactionsView(document.getElementById('main-content'));
+  rerenderLogsKeepScroll();
 };
 
 window.handleTxnDayChange = function (txnId, select) {
@@ -2313,6 +2275,22 @@ window.handleTxnHistoryPageChange = function (newPage) {
   renderTransactionsView(document.getElementById('main-content'));
 };
 
+// Infinite scroll for the In-Out Logs: near the bottom, reveal the next batch and keep the scroll position
+let txnScrollBusy = false;
+window.handleTxnLogsScroll = function (box) {
+  if (txnScrollBusy) return;
+  const total = Number(box.dataset.total) || 0;
+  if (txnVisibleCount >= total) return;
+  if (box.scrollTop + box.clientHeight < box.scrollHeight - 120) return;
+  txnScrollBusy = true;
+  const top = box.scrollTop;
+  txnVisibleCount += TXN_PAGE_SIZE;
+  renderTransactionsView(document.getElementById('main-content'));
+  const fresh = document.getElementById('inOutTableScrollBox');
+  if (fresh) fresh.scrollTop = top;
+  setTimeout(() => { txnScrollBusy = false; }, 50);
+};
+
 window.handleDeleteTxn = function (id) {
   const txn = window.pharmacyStore.getTransactions().find(t => t.id === id);
   const name = txn ? (txn.customerName || txn.receiptNo) : 'this transaction';
@@ -2328,6 +2306,7 @@ window.handleTxnDateFilter = function () {
   txnDateRange.from = fromEl ? fromEl.value : '';
   txnDateRange.to = toEl ? toEl.value : '';
   txnHistoryPage = 1;
+  txnVisibleCount = TXN_PAGE_SIZE;
   renderTransactionsView(document.getElementById('main-content'));
 };
 
@@ -2335,6 +2314,7 @@ window.clearTxnDateFilter = function () {
   txnDateRange.from = '';
   txnDateRange.to = '';
   txnHistoryPage = 1;
+  txnVisibleCount = TXN_PAGE_SIZE;
   renderTransactionsView(document.getElementById('main-content'));
 };
 

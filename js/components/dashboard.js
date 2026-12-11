@@ -27,16 +27,8 @@ let currentChartPeriod = 'hourly';
 let dashboardFeedPage = 1;
 const DASHBOARD_FEED_PAGE_SIZE = 10;
 let dashboardFeedFilter = '';
-let dashboardSelectedDate = ''; // YYYY-MM-DD (Asia/Manila); '' = today
-
 function dashboardTodayStr() {
   return window.pharmacyStore.getManilaDateStr();
-}
-
-function dashboardActiveDate() {
-  const today = dashboardTodayStr();
-  if (!dashboardSelectedDate || dashboardSelectedDate > today) dashboardSelectedDate = today;
-  return dashboardSelectedDate;
 }
 
 function dashboardShiftDate(dateStr, days) {
@@ -50,44 +42,106 @@ function dashboardLongDate(dateStr) {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-window.setDashboardDate = function (dateStr) {
+// ── Date filter: a From/To range (Asia/Manila), shown like "Dec 1, 12:00am – Dec 31, 11:59pm" ──
+let dashboardRange = null;       // { from: 'YYYY-MM-DDTHH:MM', to: 'YYYY-MM-DDTHH:MM' }; null = today
+let dashboardPreset = 'today';   // today | yesterday | month | lastmonth | custom
+
+function dashboardPresetRange(preset) {
   const today = dashboardTodayStr();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return;
-  dashboardSelectedDate = dateStr > today ? today : dateStr;
+  const [y, m] = today.split('-').map(Number);
+  const pad = n => String(n).padStart(2, '0');
+  if (preset === 'yesterday') {
+    const yd = dashboardShiftDate(today, -1);
+    return { from: yd + 'T00:00', to: yd + 'T23:59' };
+  }
+  if (preset === 'month') {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { from: y + '-' + pad(m) + '-01T00:00', to: y + '-' + pad(m) + '-' + pad(last) + 'T23:59' };
+  }
+  if (preset === 'lastmonth') {
+    const ly = m === 1 ? y - 1 : y;
+    const lm = m === 1 ? 12 : m - 1;
+    const last = new Date(Date.UTC(ly, lm, 0)).getUTCDate();
+    return { from: ly + '-' + pad(lm) + '-01T00:00', to: ly + '-' + pad(lm) + '-' + pad(last) + 'T23:59' };
+  }
+  return { from: today + 'T00:00', to: today + 'T23:59' };
+}
+
+function dashboardActiveRange() {
+  if (!dashboardRange) dashboardRange = dashboardPresetRange('today');
+  return dashboardRange;
+}
+
+function dashboardMomentLabel(v) {
+  const [date, time] = v.split('T');
+  const [y, mo, d] = date.split('-').map(Number);
+  const [hh, mm] = (time || '00:00').split(':').map(Number);
+  const md = new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  const yearPart = y !== Number(dashboardTodayStr().slice(0, 4)) ? ', ' + y : '';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return md + yearPart + ', ' + h12 + ':' + String(mm).padStart(2, '0') + (hh < 12 ? 'am' : 'pm');
+}
+
+function dashboardRangeLabel(r) {
+  return dashboardMomentLabel(r.from) + ' – ' + dashboardMomentLabel(r.to);
+}
+
+window.toggleDashboardFilter = function (open) {
+  const pop = document.getElementById('dashboardFilterPopover');
+  if (!pop) return;
+  pop.style.display = (open === undefined ? pop.style.display === 'none' : open) ? 'block' : 'none';
+};
+
+window.pickDashboardPreset = function (preset) {
+  dashboardPreset = preset;
+  const r = dashboardPresetRange(preset);
+  const f = document.getElementById('dashboardFromInput');
+  const t = document.getElementById('dashboardToInput');
+  if (f) f.value = r.from;
+  if (t) t.value = r.to;
+};
+
+window.markDashboardCustom = function () {
+  dashboardPreset = 'custom';
+  document.querySelectorAll('input[name="dashboardPreset"]').forEach(el => { el.checked = false; });
+};
+
+window.applyDashboardFilter = function () {
+  const f = document.getElementById('dashboardFromInput');
+  const t = document.getElementById('dashboardToInput');
+  let from = f && f.value ? f.value : '';
+  let to = t && t.value ? t.value : '';
+  if (!from && !to) return;
+  if (!from) from = to.slice(0, 10) + 'T00:00';
+  if (!to) to = from.slice(0, 10) + 'T23:59';
+  if (from > to) { const x = from; from = to; to = x; }
+  const todayEnd = dashboardTodayStr() + 'T23:59';
+  if (from > todayEnd) from = todayEnd.slice(0, 10) + 'T00:00';
+  if (to > todayEnd) to = todayEnd;
+  dashboardRange = { from: from.slice(0, 16), to: to.slice(0, 16) };
   dashboardFeedPage = 1;
   renderDashboardView(document.getElementById('main-content'));
 };
 
-// Typing a date fires "change" on every digit; wait until the user pauses / presses Enter / leaves the box.
-let dashboardDateTimer = null;
-function dashboardDateIsComplete(v) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v || '') && Number(v.slice(0, 4)) >= 2000;
-}
-window.queueDashboardDate = function (v) {
-  clearTimeout(dashboardDateTimer);
-  if (!dashboardDateIsComplete(v)) return;
-  dashboardDateTimer = setTimeout(() => applyDashboardDate(v), 1800);
-};
-window.applyDashboardDate = function (v) {
-  clearTimeout(dashboardDateTimer);
-  if (!dashboardDateIsComplete(v) || v === dashboardSelectedDate) return;
-  window.setDashboardDate(v);
-};
-
-window.shiftDashboardDate = function (days) {
-  window.setDashboardDate(dashboardShiftDate(dashboardActiveDate(), days));
-};
+// Close the filter popover when clicking anywhere else
+document.addEventListener('click', e => {
+  const pop = document.getElementById('dashboardFilterPopover');
+  if (!pop || pop.style.display === 'none') return;
+  if (pop.contains(e.target) || e.target.closest('#dashboardFilterButton')) return;
+  pop.style.display = 'none';
+});
 
 function renderDashboardView(container) {
   const settings = window.pharmacyStore.getSettings();
-  const selDate = dashboardActiveDate();
+  const range = dashboardActiveRange();
+  const selDate = range.to.slice(0, 10);
   const todayStr = dashboardTodayStr();
-  const isToday = selDate === todayStr;
-  const metrics = window.pharmacyStore.getDashboardMetrics(selDate);
+  const isToday = range.from.slice(0, 10) === todayStr && selDate === todayStr;
+  const metrics = window.pharmacyStore.getDashboardMetrics(range.from, range.to);
   const now = new Date();
   const syncAt = (window.pharmacyStore && window.pharmacyStore.status && window.pharmacyStore.status.at) || now;
   const timeStr = syncAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const dateLabel = dashboardLongDate(selDate);
+  const dateLabel = dashboardRangeLabel(range);
 
   const session = window.authStore ? window.authStore.getSession() : null;
   const userName = session ? session.firstName : 'Pharmacist';
@@ -292,12 +346,42 @@ function renderDashboardView(container) {
         <span style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted);">${isToday ? `Counter station ready at ${settings.pharmacyName} (${settings.branch})` : `${dateLabel} &middot; ${settings.pharmacyName} (${settings.branch})`}</span>
       </h3>
       <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.3rem 0.5rem; display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--text-muted); box-shadow: var(--shadow-sm);">
-          <span>Date Filter:</span>
-          <button type="button" onclick="shiftDashboardDate(-1)" class="btn-outline" style="padding: 2px 7px; font-size: 0.9rem; font-weight: 800; line-height: 1;" title="Previous day">‹</button>
-          <input type="date" id="dashboardDatePicker" value="${selDate}" min="2000-01-01" max="${todayStr}" onchange="queueDashboardDate(this.value)" onblur="applyDashboardDate(this.value)" onkeydown="if(event.key==='Enter'){applyDashboardDate(this.value);}" style="background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px; padding: 3px 6px; font-size: 0.8rem; font-weight: 700; color-scheme: light dark;" title="Pick a date (12:00am - 11:59pm)" />
-          <button type="button" onclick="shiftDashboardDate(1)" class="btn-outline" ${isToday ? 'disabled' : ''} style="padding: 2px 7px; font-size: 0.9rem; font-weight: 800; line-height: 1; ${isToday ? 'opacity: 0.4; cursor: not-allowed;' : ''}" title="Next day">›</button>
-          <button type="button" onclick="setDashboardDate('${todayStr}')" class="btn-outline" ${isToday ? 'disabled' : ''} style="padding: 3px 9px; font-size: 0.76rem; font-weight: 700; ${isToday ? 'opacity: 0.5; cursor: default;' : 'color: var(--primary); border-color: var(--primary);'}" title="Jump to today">Today</button>
+        <div style="position: relative;">
+          <button type="button" id="dashboardFilterButton" onclick="toggleDashboardFilter()" style="background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.4rem 0.7rem; display: flex; align-items: center; gap: 0.6rem; font: 600 0.82rem Inter, system-ui, sans-serif; cursor: pointer; box-shadow: var(--shadow-sm);" title="Change the date range">
+            <span style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Date Filter</span>
+            <span>${dateLabel}</span>
+            <i data-lucide="calendar" style="width: 15px; height: 15px; color: var(--primary);"></i>
+          </button>
+          <div id="dashboardFilterPopover" style="display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 330px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); padding: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+              <strong style="font-size: 0.92rem; color: var(--text-main);">Date Filter</strong>
+              <button type="button" onclick="toggleDashboardFilter(false)" style="background: none; border: none; cursor: pointer; font-size: 1.1rem; color: var(--text-muted); line-height: 1;" aria-label="Close">×</button>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; margin-bottom: 0.75rem;">
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; color: var(--text-main); cursor: pointer;">
+                <input type="radio" name="dashboardPreset" value="today" ${dashboardPreset === 'today' ? 'checked' : ''} onchange="pickDashboardPreset('today')" style="accent-color: var(--primary);" /> Today
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; color: var(--text-main); cursor: pointer;">
+                <input type="radio" name="dashboardPreset" value="yesterday" ${dashboardPreset === 'yesterday' ? 'checked' : ''} onchange="pickDashboardPreset('yesterday')" style="accent-color: var(--primary);" /> Yesterday
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; color: var(--text-main); cursor: pointer;">
+                <input type="radio" name="dashboardPreset" value="month" ${dashboardPreset === 'month' ? 'checked' : ''} onchange="pickDashboardPreset('month')" style="accent-color: var(--primary);" /> This Month
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; color: var(--text-main); cursor: pointer;">
+                <input type="radio" name="dashboardPreset" value="lastmonth" ${dashboardPreset === 'lastmonth' ? 'checked' : ''} onchange="pickDashboardPreset('lastmonth')" style="accent-color: var(--primary);" /> Last Month
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.6rem; color: var(--text-muted); font-size: 0.72rem; font-weight: 700; margin: 0.25rem 0 0.6rem;">
+              <span style="flex: 1; height: 1px; background: var(--border-color);"></span>OR<span style="flex: 1; height: 1px; background: var(--border-color);"></span>
+            </div>
+            <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); margin-bottom: 3px;">From</label>
+            <input type="datetime-local" id="dashboardFromInput" value="${range.from}" max="${todayStr}T23:59" oninput="markDashboardCustom()" class="form-input" style="width: 100%; margin-bottom: 0.6rem; padding: 0.4rem 0.6rem; font-size: 0.82rem; color-scheme: light dark;" />
+            <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); margin-bottom: 3px;">To</label>
+            <input type="datetime-local" id="dashboardToInput" value="${range.to}" max="${todayStr}T23:59" oninput="markDashboardCustom()" class="form-input" style="width: 100%; margin-bottom: 0.85rem; padding: 0.4rem 0.6rem; font-size: 0.82rem; color-scheme: light dark;" />
+            <div style="text-align: right;">
+              <button type="button" class="btn-primary" onclick="applyDashboardFilter()" style="padding: 0.4rem 1.1rem; font-size: 0.82rem; font-weight: 700;">Filter</button>
+            </div>
+          </div>
         </div>
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.4rem 0.75rem; font-size: 0.78rem; color: var(--text-muted);">
           ${isToday ? '' : `${dateLabel} &middot; `}Synced at <strong id="dashboardSyncedAtTime">${timeStr}</strong>

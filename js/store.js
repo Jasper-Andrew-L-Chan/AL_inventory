@@ -1019,12 +1019,32 @@ class PharmacyStore {
 
   // --- Financial & Dashboard Aggregates ---
   // dateStr (YYYY-MM-DD, Manila time) limits every figure to that single day (12:00 AM - 11:59 PM).
-  getDashboardMetrics(dateStr) {
-    const day = dateStr || this.getManilaDateStr();
+  /** A transaction's own date + time as 'YYYY-MM-DDTHH:MM' (time defaults to 00:00 when missing). */
+  getTxnMoment(t) {
+    const date = String((t && t.date) || '').slice(0, 10);
+    let hh = 0, mm = 0;
+    const m = /(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String((t && t.time) || ''));
+    if (m) {
+      hh = Number(m[1]); mm = Number(m[2]);
+      const ap = (m[3] || '').toUpperCase();
+      if (ap === 'PM' && hh < 12) hh += 12;
+      if (ap === 'AM' && hh === 12) hh = 0;
+    }
+    return date + 'T' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  }
+
+  // fromStr / toStr: 'YYYY-MM-DD' (whole day) or 'YYYY-MM-DDTHH:MM'. One argument = that single day.
+  getDashboardMetrics(fromStr, toStr) {
+    const fromIn = fromStr || this.getManilaDateStr();
+    const toIn = toStr || fromIn;
+    const lo = fromIn.length > 10 ? fromIn.slice(0, 16) : fromIn + 'T00:00';
+    const hi = toIn.length > 10 ? toIn.slice(0, 16) : toIn + 'T23:59';
+    const day = toIn.slice(0, 10);
+    const inRange = t => { const m = this.getTxnMoment(t); return m >= lo && m <= hi; };
     const everyTxn = this.getTransactions();
     const allNonRefunded = everyTxn.filter(t => t.status !== 'Refunded');
-    const txns = allNonRefunded.filter(t => String(t.date || '').slice(0, 10) === day);
-    const refundedToday = everyTxn.filter(t => t.status === 'Refunded' && String(t.date || '').slice(0, 10) === day);
+    const txns = allNonRefunded.filter(inRange);
+    const refundedToday = everyTxn.filter(t => t.status === 'Refunded' && inRange(t));
     const items = this.getItems();
     const itemsLookup = new Map(items.map(i => [i.id, i]));
 
