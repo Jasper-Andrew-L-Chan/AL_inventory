@@ -923,6 +923,17 @@ class PharmacyStore {
     return txn;
   }
 
+  /** Save who checked the encoder's work; stock is not touched. */
+  setTransactionChecker(txnId, checkedBy) {
+    const txns = this.getTransactions();
+    const txn = txns.find(t => t.id === txnId);
+    if (!txn) return null;
+    txn.checkedBy = checkedBy || '';
+    this.saveTransactions(txns);
+    this.enqueue({ type: 'txn.put', txn });
+    return txn;
+  }
+
   refundTransaction(txnId, reason = 'Void / Return') {
     const txns = this.getTransactions();
     const txn = txns.find(t => t.id === txnId);

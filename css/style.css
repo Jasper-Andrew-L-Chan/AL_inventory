@@ -2512,3 +2512,19 @@ body.dark-mode button[style*="background: #fee2e2"] { background: rgba(239, 68, 
 /* Orange GL amount needs more contrast on a tinted row */
 :is(.day-row-monday, .day-row-tuesday, .day-row-wednesday, .day-row-thursday, .day-row-friday) td div[style*="color: var(--primary)"] { color: #9a3412 !important; }
 body.dark-mode :is(.day-row-monday, .day-row-tuesday, .day-row-wednesday, .day-row-thursday, .day-row-friday) td div[style*="color: var(--primary)"] { color: #ffb380 !important; }
+
+/* 'Checked by' dropdown under the encoder name (matches the Day dropdown) */
+.checker-select {
+  display: block;
+  margin-top: 6px;
+  max-width: 170px;
+  padding: 4px 8px;
+  font: 600 0.74rem Inter, system-ui, sans-serif;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  background: var(--bg-card, #fff);
+  color: var(--text-main);
+}
+.checker-select:focus { outline: none; border-color: var(--brand-orange, #ff6a00); }
+.checker-select option { background: var(--bg-card); color: var(--text-main); }

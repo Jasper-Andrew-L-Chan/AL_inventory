@@ -705,6 +705,13 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; font-weight: 500;">
                         ${encLicense ? `PRC License No. ${escapeHtml(encLicense)}` : ''}
                       </div>
+                      <select class="checker-select" onchange="handleTxnCheckerChange('${t.id}', this)" aria-label="Checked by, receipt ${escapeHtml(t.receiptNo || '')}">
+                        <option value="">Checked by…</option>
+                        
+                        ${getCheckerOptions(t.checkedBy).map(n => `<option value="${escapeHtml(n)}" ${t.checkedBy === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+                      <option value="__add__">+ Add new name…</option>
+                      </select>
+                      ${t.checkedBy ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">Checked by: <strong>${escapeHtml(t.checkedBy)}</strong></div>` : ''}
                     </td>
                     <td style="font-size: 0.82rem; padding: 0.6rem 0.75rem;">
                       <div style="display: flex; flex-direction: column; gap: 4px; font-weight: 500; color: var(--text-main);">
@@ -2056,6 +2063,35 @@ window.handleRefundTxn = function (id) {
     window.pharmacyStore.refundTransaction(id, 'Void / Customer return');
     renderTransactionsView(document.getElementById('main-content'));
   }
+};
+
+// Checkers who verify the encoder's work. Names typed in via '+ Add new name…' are saved in the
+// shared settings so every PC sees them and nobody has to retype.
+const DEFAULT_CHECKERS = ['Marlyn Villanueva', 'MARIAN LADY L. SINGIAN', 'KRYSTELLIER ANNE MALLARI', 'SHEENA ERIN DELA CRUZ'];
+
+function getCheckerOptions(current) {
+  const saved = window.pharmacyStore.getSettings().checkers;
+  const names = [...DEFAULT_CHECKERS, ...(Array.isArray(saved) ? saved : [])];
+  if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) names.push(current);
+  return names;
+}
+
+window.handleTxnCheckerChange = function (txnId, select) {
+  let name = select.value;
+  if (name === '__add__') {
+    name = (window.prompt('Type the full name of the checker:') || '').trim().replace(/\s+/g, ' ');
+    if (!name) { renderTransactionsView(document.getElementById('main-content')); return; }
+    const existing = getCheckerOptions('').find(n => n.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      name = existing;
+    } else {
+      const settings = window.pharmacyStore.getSettings();
+      settings.checkers = [...(Array.isArray(settings.checkers) ? settings.checkers : []), name];
+      window.pharmacyStore.saveSettings(settings);
+    }
+  }
+  window.pharmacyStore.setTransactionChecker(txnId, name);
+  renderTransactionsView(document.getElementById('main-content'));
 };
 
 window.handleTxnDayChange = function (txnId, select) {
