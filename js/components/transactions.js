@@ -278,6 +278,8 @@ function renderTransactionsView(container) {
     tabContentHtml = renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryItems, formGrandTotalQty, formGrandTotalSelling, isOverBudget, customerBudget, nowStr);
   } else if (txnCurrentTab === 'IN - OUT LOGS') {
     tabContentHtml = renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnIdx, pageTxns, nowStr);
+  } else if (txnCurrentTab === 'DELIVERED') {
+    tabContentHtml = renderDeliveredTabHtml(allTxns);
   } else if (txnCurrentTab === 'HOURLY') {
     tabContentHtml = renderHourlyTabHtml(allTxns);
   } else if (txnCurrentTab === 'DAILY') {
@@ -289,7 +291,7 @@ function renderTransactionsView(container) {
   container.innerHTML = `
     <!-- Top Subtabs -->
     <div class="subtabs-bar">
-      ${['DETAILS', 'IN - OUT LOGS', 'HOURLY', 'DAILY', 'MONTHLY'].map(tab => `
+      ${['DETAILS', 'IN - OUT LOGS', 'DELIVERED', 'HOURLY', 'DAILY', 'MONTHLY'].map(tab => `
         <button class="subtab-btn ${txnCurrentTab === tab ? 'active' : ''}" onclick="switchTxnTab('${tab}')">
           ${tab}
         </button>
@@ -620,6 +622,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Medicines Supplied</th>
+              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Date Delivered</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: right;">Total Amount</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: center;">Action</th>
             </tr>
@@ -633,6 +636,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <td><input type="text" id="txnSearchInput_receipt" placeholder="Search ref..." value="${escapeHtml(txnSearchFilters.receipt || '')}" oninput="updateTxnFilter('receipt', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td><input type="text" id="txnSearchInput_encoder" placeholder="Search encoder..." value="${escapeHtml(txnSearchFilters.encoder || '')}" oninput="updateTxnFilter('encoder', this.value)" class="table-search-input" style="width: 110px;" /></td>
               <td><input type="text" id="txnSearchInput_items" placeholder="Search medicines..." value="${escapeHtml(txnSearchFilters.items || '')}" oninput="updateTxnFilter('items', this.value)" class="table-search-input" style="width: 180px;" /></td>
+              <td></td>
               <td><input type="text" id="txnSearchInput_total" placeholder="Search ₱..." value="${escapeHtml(txnSearchFilters.total || '')}" oninput="updateTxnFilter('total', this.value)" class="table-search-input" style="width: 80px; text-align: right;" /></td>
               <td style="text-align: center;">
                 ${Object.values(txnSearchFilters).some(v => v && String(v).trim() !== '') ? `
@@ -646,7 +650,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           <tbody>
             ${totalTxnCount === 0 ? `
               <tr>
-                <td colspan="10" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+                <td colspan="11" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
                   <div style="margin-bottom: 0.5rem; display: flex; justify-content: center;">
                     <i data-lucide="refresh-cw" style="width: 36px; height: 36px; color: var(--border-color);"></i>
                   </div>
@@ -750,6 +754,9 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
         }).join('')}
                       </div>
                     </td>
+                    <td style="vertical-align: top; padding-top: 0.75rem;">
+                      <input type="date" class="checker-select" style="margin-top: 0; min-width: 130px;" value="${escapeHtml(t.deliveryDate || '')}" onchange="handleTxnDeliveredChange('${t.id}', this.value)" aria-label="Date delivered, receipt ${escapeHtml(t.receiptNo || '')}" />
+                    </td>
                     <td style="text-align: right; font-weight: 800; font-size: 0.95rem; color: var(--text-main);">
                       ₱${fmtMoney(Number(t.netTotal))}
                       ${isRefunded ? '<div style="font-size: 0.68rem; color: #ef4444;">VOIDED / RESTOCKED</div>' : ''}
@@ -786,7 +793,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                   <!-- Expanded Details Row -->
                   ${isExpanded ? `
                     <tr style="background: var(--bg-subtle);">
-                      <td colspan="10" style="padding: 1rem 1.5rem;">
+                      <td colspan="11" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
                             Transaction Breakdown: ${t.receiptNo} (${formatDateMMDDYY(t.date)} ${t.time})
@@ -889,7 +896,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           groupedHtml += `
                     <!-- Barangay Group Heading Banner -->
                     <tr class="brgy-group-header-row ${isUnspecified ? '' : 'brgy-active'}">
-                      <td colspan="10" style="padding: 0.65rem 1rem;">
+                      <td colspan="11" style="padding: 0.65rem 1rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <span class="brgy-group-icon">
@@ -2099,6 +2106,98 @@ window.handleTxnInsulinChange = function (txnId, select) {
   rerenderLogsKeepScroll();
 };
 
+window.handleTxnDeliveredChange = function (txnId, value) {
+  window.pharmacyStore.setTransactionDelivered(txnId, value);
+  rerenderLogsKeepScroll();
+};
+
+let txnDeliveredDay = '';
+window.setTxnDeliveredDay = function (day) {
+  txnDeliveredDay = day || '';
+  renderTransactionsView(document.getElementById('main-content'));
+};
+window.shiftTxnDeliveredDay = function (delta) {
+  const base = txnDeliveredDay || new Date().toISOString().split('T')[0];
+  const d = new Date(base + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + delta);
+  window.setTxnDeliveredDay(d.toISOString().split('T')[0]);
+};
+
+function renderDeliveredTabHtml(allTxns) {
+  const today = new Date().toISOString().split('T')[0];
+  const day = txnDeliveredDay || today;
+  const delivered = allTxns.filter(t => t.deliveryDate && t.status !== 'Refunded');
+  const counts = new Map();
+  delivered.forEach(t => counts.set(t.deliveryDate, (counts.get(t.deliveryDate) || 0) + 1));
+  const dates = [...counts.keys()].sort().reverse();
+  const dayTxns = delivered.filter(t => t.deliveryDate === day);
+  const dayTotal = dayTxns.reduce((sum, t) => sum + (Number(t.netTotal) || 0), 0);
+  const weekday = new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+
+  return `
+    <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 0.9rem;">
+      <div>
+        <label style="display: block; font-size: 0.72rem; color: var(--text-muted); font-weight: 600; margin-bottom: 2px;">Delivery Date</label>
+        <input type="date" value="${day}" onchange="setTxnDeliveredDay(this.value)" style="padding: 0.4rem 0.5rem; border: 1px solid var(--border-color); border-radius: 6px;" />
+      </div>
+      <button type="button" class="btn-outline" onclick="shiftTxnDeliveredDay(-1)" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">&larr; Prev</button>
+      <button type="button" class="btn-outline" onclick="shiftTxnDeliveredDay(1)" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">Next &rarr;</button>
+      <button type="button" class="btn-outline" onclick="setTxnDeliveredDay('')" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">Today</button>
+      <div style="margin-left: auto; font-size: 0.8rem; color: var(--text-muted);">
+        <strong>${escapeHtml(weekday)}, ${formatDateMMDDYY(day)}</strong> &middot; ${dayTxns.length} order${dayTxns.length === 1 ? '' : 's'} &middot; <strong>₱${fmtMoney(dayTotal)}</strong>
+      </div>
+    </div>
+
+    ${dates.length ? `
+      <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem;">
+        ${dates.map(d => `
+          <button type="button" onclick="setTxnDeliveredDay('${d}')" class="${d === day ? 'btn-primary' : 'btn-outline'}" style="font-size: 0.74rem; padding: 0.3rem 0.65rem; ${d === day ? 'background: var(--primary); color: #fff;' : ''}">
+            ${formatDateMMDDYY(d)} (${counts.get(d)})
+          </button>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
+      <div style="max-height: 560px; overflow: auto;">
+        <table class="data-table" style="margin: 0;">
+          <thead style="position: sticky; top: 0; z-index: 2;">
+            <tr style="background: var(--bg-subtle);">
+              <th>Date Received</th>
+              <th>Receipt No.</th>
+              <th>Customer / Barangay</th>
+              <th>Medicines Supplied</th>
+              <th style="text-align: right;">Total Amount</th>
+              <th>Date Delivered</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dayTxns.length === 0 ? `
+              <tr><td colspan="6" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered on this day.</td></tr>
+            ` : dayTxns.map(t => `
+              <tr class="txn-row ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}">
+                <td style="vertical-align: top;">${formatDateMMDDYY(t.date)}<div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.time || '')}</div></td>
+                <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${escapeHtml(t.receiptNo || '')}</td>
+                <td style="vertical-align: top;">
+                  <div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(t.customerName || 'Walk-in')}</div>
+                  ${t.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(t.barangay)}</div>` : ''}
+                </td>
+                <td style="font-size: 0.82rem; vertical-align: top;">
+                  ${(t.items || []).map(i => `<div>&bull; ${escapeHtml(i.actualSuppliedName || i.name || '')} (x${i.qty})</div>`).join('')}
+                </td>
+                <td style="text-align: right; font-weight: 800; vertical-align: top;">₱${fmtMoney(Number(t.netTotal))}</td>
+                <td style="vertical-align: top;">
+                  <input type="date" class="checker-select" style="margin-top: 0; min-width: 130px;" value="${escapeHtml(t.deliveryDate || '')}" onchange="handleTxnDeliveredChange('${t.id}', this.value)" />
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 window.handleTxnDayChange = function (txnId, select) {
   select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
   const row = select.closest('tr');
@@ -2156,8 +2255,8 @@ window.exportTransactionsCSV = async function () {
 
   const headers = [
     'BARANGAY',
-    'NAME',
     'RECEIPT NO.',
+    'NAME',
     'GL',
     'DESCRIPTION',
     'QTY',
@@ -2173,23 +2272,24 @@ window.exportTransactionsCSV = async function () {
   const rows = [];
   const rowFills = [];
 
-  // Group by normalized barangay
+  // Group by delivery date (oldest first); orders not yet delivered go last. Barangay order is kept inside each group.
   const brgyMap = new Map();
-  txns.forEach(t => {
-    const bKey = (t.barangay || '').trim().toUpperCase() || 'UNSPECIFIED';
-    if (!brgyMap.has(bKey)) {
-      brgyMap.set(bKey, []);
-    }
-    brgyMap.get(bKey).push(t);
-  });
+  const dateKeys = [...new Set(txns.map(t => t.deliveryDate || ''))].filter(Boolean).sort();
+  [...dateKeys, ''].forEach(k => brgyMap.set(k, []));
+  txns.forEach(t => brgyMap.get(t.deliveryDate || '').push(t));
+  const headerRows = new Set();
 
-  brgyMap.forEach((groupTxns, brgyName) => {
+  brgyMap.forEach((groupTxns, dKey) => {
+    if (!groupTxns.length) return;
+    headerRows.add(rows.length);
+    const label = dKey ? `DELIVERED: ${formatDateMMDDYY(dKey)} (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})` : `NOT YET DELIVERED (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})`;
+    rows.push([label, ...new Array(headers.length - 1).fill('')]);
+    rowFills.push('FCE4D6');
     groupTxns.forEach(t => {
       const customer = (t.customerName || 'Walk-in').trim();
       const barangay = (t.barangay || '').trim().toUpperCase();
       const gl = t.budget > 0 ? Number(t.budget) : '';
       const receiveDate = t.date ? formatDateMMDDYY(t.date) : '';
-      const deliveryDate = t.deliveryDate || '';
       const items = t.items && t.items.length > 0 ? t.items : [
         {
           name: 'No items recorded',
@@ -2229,8 +2329,8 @@ window.exportTransactionsCSV = async function () {
 
         rows.push([
           isFirst ? barangay : '',
-          isFirst ? customer : '',
           isFirst ? (t.receiptNo || '') : '',
+          isFirst ? customer : '',
           isFirst ? gl : '',
           desc,
           qty,
@@ -2240,7 +2340,7 @@ window.exportTransactionsCSV = async function () {
           qty * cong,
           isFirst ? grandTotal : '',
           isFirst ? receiveDate : '',
-          isFirst ? deliveryDate : ''
+          isFirst ? (t.deliveryDate ? formatDateMMDDYY(t.deliveryDate) : '') : ''
         ]);
         rowFills.push(DAY_EXCEL_FILLS[t.weekDay] || null);
       });
@@ -2252,18 +2352,20 @@ window.exportTransactionsCSV = async function () {
   const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
   const moneyColumns = [3, 6, 7, 8, 9, 10];
+  const merges = [...headerRows].map(r => ({ s: { r: r + 1, c: 0 }, e: { r: r + 1, c: headers.length - 1 } }));
+  sheet['!merges'] = merges;
 
   table.forEach((row, r) => {
     row.forEach((value, c) => {
       const cell = sheet[xlsx.utils.encode_cell({ r, c })];
       const fill = r === 0 ? 'D9D9D9' : rowFills[r - 1];
       cell.s = { border };
-      if (r === 0) cell.s.font = { bold: true };
+      if (r === 0 || headerRows.has(r - 1)) cell.s.font = { bold: true };
       if (fill) cell.s.fill = { patternType: 'solid', fgColor: { rgb: fill } };
       if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
     });
   });
-  sheet['!cols'] = [16, 26, 14, 11, 46, 7, 12, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
+  sheet['!cols'] = [16, 14, 26, 11, 46, 7, 12, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');

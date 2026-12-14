@@ -949,6 +949,17 @@ class PharmacyStore {
     return txn;
   }
 
+  /** Save the date an order was delivered (YYYY-MM-DD, empty to clear); stock is not touched. */
+  setTransactionDelivered(txnId, deliveryDate) {
+    const txns = this.getTransactions();
+    const txn = txns.find(t => t.id === txnId);
+    if (!txn) return null;
+    txn.deliveryDate = deliveryDate || '';
+    this.saveTransactions(txns);
+    this.enqueue({ type: 'txn.put', txn });
+    return txn;
+  }
+
   refundTransaction(txnId, reason = 'Void / Return') {
     const txns = this.getTransactions();
     const txn = txns.find(t => t.id === txnId);
