@@ -2143,6 +2143,10 @@ function renderDeliveredTabHtml(allTxns) {
       <button type="button" class="btn-outline" onclick="shiftTxnDeliveredDay(-1)" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">&larr; Prev</button>
       <button type="button" class="btn-outline" onclick="shiftTxnDeliveredDay(1)" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">Next &rarr;</button>
       <button type="button" class="btn-outline" onclick="setTxnDeliveredDay('')" style="font-size: 0.8rem; padding: 0.42rem 0.75rem;">Today</button>
+      <button type="button" onclick="exportTransactionsCSV('${day}')" class="btn-primary" style="background: var(--brand-charcoal); display: flex; align-items: center; gap: 0.5rem; margin-left: 0.5rem;">
+        <i data-lucide="download" style="width: 15px; height: 15px;"></i>
+        <span>Download Excel</span>
+      </button>
       <div style="margin-left: auto; font-size: 0.8rem; color: var(--text-muted);">
         <strong>${escapeHtml(weekday)}, ${formatDateMMDDYY(day)}</strong> &middot; ${dayTxns.length} order${dayTxns.length === 1 ? '' : 's'} &middot; <strong>₱${fmtMoney(dayTotal)}</strong>
       </div>
@@ -2232,7 +2236,7 @@ function loadStyledXlsx() {
   return styledXlsxPromise;
 }
 
-window.exportTransactionsCSV = async function () {
+window.exportTransactionsCSV = async function (deliveredDay) {
   let xlsx;
   try {
     xlsx = await loadStyledXlsx();
@@ -2245,6 +2249,8 @@ window.exportTransactionsCSV = async function () {
   const inventoryItems = window.pharmacyStore.getItems();
   // Filter according to currently active date range filters if set
   const txns = allTxns.filter(t => {
+    // From the Delivered tab: only that day's delivered orders
+    if (typeof deliveredDay === 'string') return t.deliveryDate === deliveredDay && t.status !== 'Refunded';
     if (txnDateRange.from && t.date && t.date < txnDateRange.from) return false;
     if (txnDateRange.to && t.date && t.date > txnDateRange.to) return false;
     return true;
@@ -2369,7 +2375,7 @@ window.exportTransactionsCSV = async function () {
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
-  xlsx.writeFile(book, `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
+  xlsx.writeFile(book, typeof deliveredDay === 'string' ? `AffordaLabs_Delivered_${deliveredDay}.xlsx` : `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
 
 window.handleTxnHistoryPageChange = function (newPage) {
