@@ -998,7 +998,8 @@ function renderMedRowHtml(row, idx, inventoryItems) {
               placeholder="🔍 Search or type medicine (e.g. Pantoprazole, Omeprazole)..."
               value="${selectedItem ? escapeHtml(getMedicineDisplayName(selectedItem)) : (row.selectedMedId === '__CUSTOM__' ? '+ Custom / Unlisted Medicine...' : '')}"
               style="flex: 1; padding: 0.48rem 0.65rem; font-size: 0.84rem; font-weight: 600; color: var(--text-main);" 
-              oninput="onSearchPrimaryMedicineInput('${row.id}', this.value)"
+              oninput="onSearchPrimaryMedicineInput('${row.id}', this.value, event)"
+              onchange="onSearchPrimaryMedicineInput('${row.id}', this.value, event)"
               onfocus="this.select()"
             />
           </div>
@@ -1078,7 +1079,8 @@ function renderMedRowHtml(row, idx, inventoryItems) {
                     placeholder="🔍 Search or type substitute medicine..."
                     value="${actualItem ? escapeHtml(getMedicineDisplayName(actualItem)) : ''}"
                     style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.78rem; background: var(--bg-card); border-color: #f59e0b; font-weight: 600;" 
-                    oninput="onSearchActualSubstituteInput('${row.id}', this.value)"
+                    oninput="onSearchActualSubstituteInput('${row.id}', this.value, event)"
+                    onchange="onSearchActualSubstituteInput('${row.id}', this.value, event)"
                     onfocus="this.select()"
                   />
                 </div>
@@ -1237,87 +1239,71 @@ window.resetCustomerForm = function () {
   renderTransactionsView(document.getElementById('main-content'));
 };
 
-window.onSearchPrimaryMedicineInput = function (rowId, inputVal) {
+// Resolve typed text to one inventory item. When several records share the same name
+// (e.g. a branded and a generic row), prefer the one that actually has stock, so In-Out
+// always agrees with the quantity shown in Inventory.
+function resolveMedicineFromText(rawVal, items) {
+  const norm = v => String(v || '').trim().replace(/s+/g, ' ').toLowerCase();
+  const lower = norm(rawVal);
+  if (!lower) return null;
+  const pick = list => list.length
+    ? list.slice().sort((x, y) => (Number(y.currentStock) > 0) - (Number(x.currentStock) > 0))[0]
+    : null;
+
+  let found = pick(items.filter(i => norm(getMedicineDisplayName(i)) === lower));
+  if (!found) {
+    found = pick(items.filter(i => norm(i.name) === lower || norm(i.brandName) === lower || norm(i.genericName) === lower));
+  }
+  if (!found && lower.length >= 3) {
+    const matched = items.filter(i =>
+      [getMedicineDisplayName(i), i.genericName, i.brandName, i.name].some(f => norm(f).includes(lower)));
+    if (matched.length === 1) found = matched[0];
+  }
+  return found;
+}
+
+// Typing must never re-render the form (that destroys the focused input). Only a datalist
+// pick (no keystroke inputType), Enter or leaving the field (change event) commits a choice.
+function isKeystrokeInput(ev) {
+  return !!(ev && ev.type === 'input' && ev.inputType && ev.inputType !== 'insertReplacementText');
+}
+
+window.onSearchPrimaryMedicineInput = function (rowId, inputVal, ev) {
+  if (isKeystrokeInput(ev)) return;
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
 
   const rawVal = (inputVal || '').trim();
   if (!rawVal) {
-    window.onSelectPrimaryMedicine(rowId, '');
+    if (row.selectedMedId) window.onSelectPrimaryMedicine(rowId, '');
     return;
   }
 
   if (rawVal.toLowerCase().includes('+ custom') || rawVal.toLowerCase() === '__custom__') {
-    window.onSelectPrimaryMedicine(rowId, '__CUSTOM__');
+    if (row.selectedMedId !== '__CUSTOM__') window.onSelectPrimaryMedicine(rowId, '__CUSTOM__');
     return;
   }
 
-  const items = window.pharmacyStore.getItems();
-  const lower = rawVal.toLowerCase();
-
-  // 1. Check exact match with display name
-  let found = items.find(i => getMedicineDisplayName(i).toLowerCase() === lower);
-
-  // 2. Check exact match with item name, brandName or genericName
-  if (!found) {
-    found = items.find(i => (i.name || '').toLowerCase() === lower ||
-      (i.brandName || '').toLowerCase() === lower ||
-      (i.genericName || '').toLowerCase() === lower);
-  }
-
-  // 3. Check if input matches one unique prefix or partial in display name
-  if (!found && lower.length >= 3) {
-    const matched = items.filter(i => {
-      const disp = getMedicineDisplayName(i).toLowerCase();
-      const generic = (i.genericName || '').toLowerCase();
-      const brand = (i.brandName || '').toLowerCase();
-      const name = (i.name || '').toLowerCase();
-      return disp.includes(lower) || generic.includes(lower) || brand.includes(lower) || name.includes(lower);
-    });
-    // If user clicked or typed full unique match from datalist
-    if (matched.length === 1) {
-      found = matched[0];
-    }
-  }
-
-  if (found) {
+  const found = resolveMedicineFromText(rawVal, window.pharmacyStore.getItems());
+  if (found && found.id !== row.selectedMedId) {
     window.onSelectPrimaryMedicine(rowId, found.id);
   }
 };
 
-window.onSearchActualSubstituteInput = function (rowId, inputVal) {
+window.onSearchActualSubstituteInput = function (rowId, inputVal, ev) {
+  if (isKeystrokeInput(ev)) return;
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
 
   const rawVal = (inputVal || '').trim();
   if (!rawVal) {
-    window.onSelectActualSubstitute(rowId, '');
+    if (row.actualInventoryId) window.onSelectActualSubstitute(rowId, '');
     return;
   }
 
   const items = window.pharmacyStore.getItems().filter(item => item.id !== row.selectedMedId);
-  const lower = rawVal.toLowerCase();
-
-  let found = items.find(i => getMedicineDisplayName(i).toLowerCase() === lower);
-  if (!found) {
-    found = items.find(i => (i.name || '').toLowerCase() === lower ||
-      (i.brandName || '').toLowerCase() === lower ||
-      (i.genericName || '').toLowerCase() === lower);
-  }
-  if (!found && lower.length >= 3) {
-    const matched = items.filter(i => {
-      const disp = getMedicineDisplayName(i).toLowerCase();
-      const generic = (i.genericName || '').toLowerCase();
-      const brand = (i.brandName || '').toLowerCase();
-      const name = (i.name || '').toLowerCase();
-      return disp.includes(lower) || generic.includes(lower) || brand.includes(lower) || name.includes(lower);
-    });
-    if (matched.length === 1) {
-      found = matched[0];
-    }
-  }
-
-  if (found) {
+  const found = resolveMedicineFromText(rawVal, items);
+  if (found && found.id !== row.actualInventoryId) {
     window.onSelectActualSubstitute(rowId, found.id);
   }
 };
@@ -2237,8 +2223,19 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     return true;
   });
 
-  // Sort by Barangay strictly so that customers belonging to the same Barangay are clustered together
-  sortTxnsByBarangay(txns);
+  // Numerical (ascending) receipt order, e.g. IO-2 before IO-10
+  const receiptNum = t => { const m = /(d+)s*$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
+  txns.sort((a, b) => receiptNum(a) - receiptNum(b) || String(a.receiptNo || '').localeCompare(String(b.receiptNo || ''), undefined, { numeric: true }));
+  // Real Excel date (serial number) so the cell stays a valid date, shown as "December 16, 2026"
+  const excelDate = ymd => {
+    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(ymd || ''));
+    return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : '';
+  };
+  const longDate = ymd => {
+    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(ymd || ''));
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }) : '';
+  };
+  const itemsById = new Map(inventoryItems.map(i => [i.id, i]));
 
   const headers = [
     'BARANGAY',
@@ -2253,7 +2250,9 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     "CONG'S TOTAL",
     'TOTAL',
     'RECEIVE DATE',
-    'DELIVERY DATE'
+    'DELIVERY DATE',
+    'UNIT COST',
+    'TOTAL COST'
   ];
 
   const rows = [];
@@ -2269,14 +2268,14 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   brgyMap.forEach((groupTxns, dKey) => {
     if (!groupTxns.length) return;
     headerRows.add(rows.length);
-    const label = dKey ? `DELIVERED: ${formatDateMMDDYY(dKey)} (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})` : `NOT YET DELIVERED (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})`;
+    const label = dKey ? `DELIVERED: ${longDate(dKey)} (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})` : `NOT YET DELIVERED (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})`;
     rows.push([label, ...new Array(headers.length - 1).fill('')]);
     rowFills.push('FCE4D6');
     groupTxns.forEach(t => {
       const customer = (t.customerName || 'Walk-in').trim();
       const barangay = (t.barangay || '').trim().toUpperCase();
       const gl = t.budget > 0 ? Number(t.budget) : '';
-      const receiveDate = t.date ? formatDateMMDDYY(t.date) : '';
+      const receiveDate = excelDate(t.date);
       const items = t.items && t.items.length > 0 ? t.items : [
         {
           name: 'No items recorded',
@@ -2314,6 +2313,8 @@ window.exportTransactionsCSV = async function (deliveredRange) {
           ? Number(item.congUnitPrice)
           : Number(matchedInv ? (matchedInv.congUnitPrice || 0) : 0);
 
+        const unitCost = window.pharmacyStore.getItemCostForSale(item, itemsById) || Number(matchedInv ? (matchedInv.costPrice || matchedInv.unitPrice || 0) : 0);
+
         rows.push([
           isFirst ? barangay : '',
           isFirst ? (t.receiptNo || '') : '',
@@ -2327,7 +2328,9 @@ window.exportTransactionsCSV = async function (deliveredRange) {
           qty * cong,
           isFirst ? grandTotal : '',
           isFirst ? receiveDate : '',
-          isFirst ? (t.deliveryDate ? formatDateMMDDYY(t.deliveryDate) : '') : ''
+          isFirst ? excelDate(t.deliveryDate) : '',
+          unitCost,
+          qty * unitCost
         ]);
         rowFills.push(DAY_EXCEL_FILLS[t.weekDay] || null);
       });
@@ -2338,7 +2341,8 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   const sheet = xlsx.utils.aoa_to_sheet(table);
   const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
-  const moneyColumns = [3, 6, 7, 8, 9, 10];
+  const moneyColumns = [3, 6, 7, 8, 9, 10, 13, 14];
+  const dateColumns = [11, 12];
   const merges = [...headerRows].map(r => ({ s: { r: r + 1, c: 0 }, e: { r: r + 1, c: headers.length - 1 } }));
   sheet['!merges'] = merges;
 
@@ -2349,10 +2353,11 @@ window.exportTransactionsCSV = async function (deliveredRange) {
       cell.s = { border };
       if (r === 0 || headerRows.has(r - 1)) cell.s.font = { bold: true };
       if (fill) cell.s.fill = { patternType: 'solid', fgColor: { rgb: fill } };
-      if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
+      if (r > 0 && cell.t === 'n' && dateColumns.includes(c)) cell.z = 'mmmm d, yyyy';
+      else if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
     });
   });
-  sheet['!cols'] = [16, 14, 26, 11, 46, 7, 12, 12, 18, 14, 12, 14, 14].map(wch => ({ wch }));
+  sheet['!cols'] = [16, 14, 26, 11, 46, 7, 12, 12, 18, 14, 12, 20, 20, 12, 12].map(wch => ({ wch }));
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');

@@ -429,7 +429,7 @@ ${metrics.transactionCount === 0 ? `
                 <i data-lucide="flame" style="width: 17px; height: 17px; color: #ea580c;"></i>
                 <span>Fast-Moving Medicines</span>
               </h4>
-              <div style="font-size: 0.72rem; color: var(--text-muted);">Top dispensing SKUs ${isToday ? 'today' : 'on ' + dateLabel}</div>
+              <div style="font-size: 0.72rem; color: var(--text-muted);">Top 20 dispensing SKUs ${isToday ? 'today' : 'on ' + dateLabel}</div>
             </div>
             <button onclick="window.appRouter.navigate('inventory')" class="btn-outline" style="font-size: 0.7rem; padding: 2px 8px;" title="View in Inventory">
               Inventory →
@@ -450,7 +450,7 @@ ${metrics.transactionCount === 0 ? `
 
             const topList = Object.entries(medicineTotals)
               .sort((a, b) => b[1].qty - a[1].qty)
-              .slice(0, 4);
+              .slice(0, 20);
 
             if (topList.length === 0) {
               return `
