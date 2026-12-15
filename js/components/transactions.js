@@ -2293,8 +2293,8 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     rowFills.push('FCE4D6');
     let prevGroupKey = null;
     groupTxns.forEach(t => {
-      // Visible gap whenever the color group or barangay changes
-      const groupKey = dayRank(t) + '|' + brgyKey(t);
+      // Visible gap between every patient / order
+      const groupKey = t.id;
       if (prevGroupKey !== null && groupKey !== prevGroupKey) {
         spacerRows.add(rows.length);
         rows.push(new Array(headers.length).fill(''));
