@@ -1243,7 +1243,7 @@ window.resetCustomerForm = function () {
 // (e.g. a branded and a generic row), prefer the one that actually has stock, so In-Out
 // always agrees with the quantity shown in Inventory.
 function resolveMedicineFromText(rawVal, items) {
-  const norm = v => String(v || '').trim().replace(/s+/g, ' ').toLowerCase();
+  const norm = v => String(v || '').trim().replace(/[ ]+/g, ' ').toLowerCase();
   const lower = norm(rawVal);
   if (!lower) return null;
   const pick = list => list.length
@@ -2224,15 +2224,15 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   });
 
   // Numerical (ascending) receipt order, e.g. IO-2 before IO-10
-  const receiptNum = t => { const m = /(d+)s*$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
+  const receiptNum = t => { const m = /([0-9]+) *$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
   txns.sort((a, b) => receiptNum(a) - receiptNum(b) || String(a.receiptNo || '').localeCompare(String(b.receiptNo || ''), undefined, { numeric: true }));
   // Real Excel date (serial number) so the cell stays a valid date, shown as "December 16, 2026"
   const excelDate = ymd => {
-    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(ymd || ''));
+    const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
     return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : '';
   };
   const longDate = ymd => {
-    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(ymd || ''));
+    const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
     return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }) : '';
   };
   const itemsById = new Map(inventoryItems.map(i => [i.id, i]));
