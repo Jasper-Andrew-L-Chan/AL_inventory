@@ -934,6 +934,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
         </div>
       ` : ''}
     </div>
+    ${renderWeeklyDeliveredCardHtml()}
     </div>
   `;
 }
@@ -2363,6 +2364,208 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
   xlsx.writeFile(book, deliveredRange ? `AffordaLabs_Delivered_${deliveredRange.from === deliveredRange.to ? deliveredRange.from : deliveredRange.from + '_to_' + deliveredRange.to}.xlsx` : `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
+
+// ── Weekly Delivered Medicines (In-Out Logs) ────────────────────────────────
+// Weeks run Monday–Sunday and are based on each order's actual Date Delivered.
+// The card always shows the most recently COMPLETED week, so it rolls over by itself every Monday.
+function getLastCompletedDeliveryWeek() {
+  const t = DateFilter.today();
+  const [y, m, d] = t.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();          // 0 = Sunday
+  const sinceMonday = (dow + 6) % 7;
+  const fmt = dt => dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '-' + String(dt.getUTCDate()).padStart(2, '0');
+  return {
+    from: fmt(new Date(Date.UTC(y, m - 1, d - sinceMonday - 7))),
+    to: fmt(new Date(Date.UTC(y, m - 1, d - sinceMonday - 1)))
+  };
+}
+
+function formatLongYmd(ymd, withWeekday) {
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+    timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric', ...(withWeekday ? { weekday: 'long' } : {})
+  });
+}
+
+// One source of truth for both the card and the Excel download, so they always match.
+function getWeeklyDeliveredData() {
+  const week = getLastCompletedDeliveryWeek();
+  const inventoryItems = window.pharmacyStore.getItems();
+  const seen = new Set();
+  const orders = window.pharmacyStore.getTransactions().filter(t => {
+    if (!t.deliveryDate || t.status === 'Refunded') return false;
+    if (t.deliveryDate < week.from || t.deliveryDate > week.to) return false;
+    if (seen.has(t.id)) return false;                                // never list an order twice
+    seen.add(t.id);
+    return true;
+  });
+  const recNum = t => { const m = /([0-9]+) *$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
+  orders.sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0) || recNum(a) - recNum(b));
+
+  const days = new Map();
+  let totalAmount = 0, totalQty = 0;
+  orders.forEach(t => {
+    if (!days.has(t.deliveryDate)) days.set(t.deliveryDate, []);
+    const lines = (t.items && t.items.length ? t.items : []).map(item => {
+      const matched = findMatchingExcelInventoryItem(item, inventoryItems);
+      const qty = Number(item.qty || 0);
+      const cong = Number(item.congPrice) > 0 ? Number(item.congPrice) : Number(item.price || item.sellingPrice || 0);
+      const amount = (item.subtotal !== undefined && item.subtotal !== null) ? Number(item.subtotal) : qty * cong;
+      return {
+        name: matched ? getMedicineDisplayName(matched) : (item.actualSuppliedName || item.name || 'Medicine'),
+        qty,
+        amount
+      };
+    });
+    const orderTotal = Number(t.netTotal) || lines.reduce((s, l) => s + l.amount, 0);
+    totalAmount += orderTotal;
+    totalQty += lines.reduce((s, l) => s + l.qty, 0);
+    days.get(t.deliveryDate).push({ txn: t, lines, orderTotal });
+  });
+  return { week, days, orderCount: orders.length, totalAmount, totalQty };
+}
+
+function renderWeeklyDeliveredCardHtml() {
+  const { week, days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
+  const title = formatLongYmd(week.from) + ' – ' + formatLongYmd(week.to);
+
+  const body = orderCount === 0
+    ? `<tr><td colspan="6" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered during this week.</td></tr>`
+    : [...days.entries()].map(([d, orders]) => `
+        <tr><td colspan="6" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+          ${escapeHtml(formatLongYmd(d, true))} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span>
+        </td></tr>
+        ${orders.map(o => {
+          const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
+          return lines.map((l, i) => `
+            <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
+              <td style="vertical-align: top; white-space: nowrap;">${i === 0 ? escapeHtml(formatDateMMDDYY(d)) : ''}</td>
+              <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(o.txn.receiptNo || '') : ''}</td>
+              <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(o.txn.customerName || 'Walk-in')}</div>${o.txn.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(o.txn.barangay)}</div>` : ''}` : ''}</td>
+              <td style="font-size: 0.82rem; vertical-align: top;">${escapeHtml(l.name)}</td>
+              <td style="text-align: center; font-weight: 700; vertical-align: top;">${l.qty}</td>
+              <td style="text-align: right; font-weight: 800; vertical-align: top;">${i === 0 ? '₱' + fmtMoney(o.orderTotal) : ''}</td>
+            </tr>`).join('');
+        }).join('')}
+      `).join('');
+
+  return `
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-top: 1.5rem;">
+      <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
+        <div>
+          <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="truck" style="width: 17px; height: 17px; color: var(--primary);"></i>
+            <span>Weekly Delivered Medicines</span>
+          </h4>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">Delivery week: <strong>${escapeHtml(title)}</strong> (Mon–Sun, by Date Delivered) &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
+        </div>
+        <button type="button" onclick="exportWeeklyDeliveredExcel()" class="btn-primary" style="background: var(--brand-charcoal); display: flex; align-items: center; gap: 0.5rem;">
+          <i data-lucide="download" style="width: 15px; height: 15px;"></i>
+          <span>Download Excel</span>
+        </button>
+      </div>
+      <div style="max-height: 420px; overflow: auto;">
+        <table class="data-table" style="margin: 0;">
+          <thead style="position: sticky; top: 0; z-index: 2;">
+            <tr style="background: var(--bg-subtle);">
+              <th>Date Delivered</th>
+              <th>Receipt No.</th>
+              <th>Customer / Barangay</th>
+              <th>Medicine (Generic / Brand)</th>
+              <th style="text-align: center;">Qty Delivered</th>
+              <th style="text-align: right;">Total Amount</th>
+            </tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+window.exportWeeklyDeliveredExcel = async function () {
+  let xlsx;
+  try { xlsx = await loadStyledXlsx(); } catch (err) { alert(err.message); return; }
+
+  const { week, days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
+  const excelDate = ymd => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
+  };
+  const headers = ['DATE DELIVERED', 'RECEIPT NO.', 'CUSTOMER', 'BARANGAY', 'MEDICINE (GENERIC / BRAND)', 'QTY DELIVERED', 'TOTAL AMOUNT'];
+  const cols = headers.length;
+  const blank = n => new Array(n).fill('');
+  const title = 'WEEKLY DELIVERED MEDICINES: ' + formatLongYmd(week.from).toUpperCase() + ' TO ' + formatLongYmd(week.to).toUpperCase();
+
+  const table = [[title, ...blank(cols - 1)], [`${orderCount} order${orderCount === 1 ? '' : 's'} delivered`, ...blank(cols - 1)], headers];
+  const kinds = ['title', 'sub', 'head'];
+  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: cols - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: cols - 1 } }];
+
+  days.forEach((orders, d) => {
+    merges.push({ s: { r: table.length, c: 0 }, e: { r: table.length, c: cols - 1 } });
+    table.push([formatLongYmd(d, true) + ` (${orders.length} order${orders.length === 1 ? '' : 's'})`, ...blank(cols - 1)]);
+    kinds.push('day');
+    orders.forEach(o => {
+      const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
+      lines.forEach((l, i) => {
+        table.push([
+          excelDate(d),
+          i === 0 ? (o.txn.receiptNo || '') : '',
+          i === 0 ? (o.txn.customerName || 'Walk-in') : '',
+          i === 0 ? (o.txn.barangay || '').toUpperCase() : '',
+          l.name,
+          l.qty,
+          i === 0 ? o.orderTotal : ''
+        ]);
+        kinds.push('row');
+      });
+    });
+    table.push(['', '', '', '', 'DAY TOTAL', orders.reduce((s, o) => s + o.lines.reduce((q, l) => q + l.qty, 0), 0), orders.reduce((s, o) => s + o.orderTotal, 0)]);
+    kinds.push('total');
+  });
+  table.push(['', '', '', '', 'WEEK TOTAL', totalQty, totalAmount]);
+  kinds.push('total');
+
+  const sheet = xlsx.utils.aoa_to_sheet(table);
+  const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
+  const border = { top: edge, bottom: edge, left: edge, right: edge };
+  sheet['!merges'] = merges;
+  table.forEach((row, r) => {
+    row.forEach((v, c) => {
+      const addr = xlsx.utils.encode_cell({ r, c });
+      if (!sheet[addr]) sheet[addr] = { t: 's', v: '' };
+      const cell = sheet[addr];
+      const kind = kinds[r];
+      cell.s = { border };
+      if (kind === 'title') cell.s = { font: { bold: true, sz: 14 } };
+      else if (kind === 'sub') cell.s = { font: { italic: true, color: { rgb: '595959' } } };
+      else if (kind === 'head') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'D9D9D9' } } };
+      else if (kind === 'day') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'FCE4D6' } } };
+      else if (kind === 'total') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'F2F2F2' } } };
+      if (kind === 'row' && c === 0 && cell.t === 'n') cell.z = 'mmmm d, yyyy';
+      if ((kind === 'row' || kind === 'total') && c === 6 && cell.t === 'n') cell.z = '#,##0.00';
+    });
+  });
+  sheet['!cols'] = [20, 14, 28, 18, 56, 14, 16].map(wch => ({ wch }));
+
+  const book = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(book, sheet, 'Weekly Delivered');
+  xlsx.writeFile(book, `AffordaLabs_Weekly_Delivered_${week.from}_to_${week.to}.xlsx`);
+};
+
+// Roll the card over on its own when a new delivery week begins (checked once a minute, only on the Logs tab)
+let weeklyCardWeekKey = null;
+setInterval(() => {
+  if (!window.pharmacyStore || typeof DateFilter === 'undefined') return;
+  const w = getLastCompletedDeliveryWeek();
+  const key = w.from + '|' + w.to;
+  if (weeklyCardWeekKey === null) { weeklyCardWeekKey = key; return; }
+  if (key !== weeklyCardWeekKey) {
+    weeklyCardWeekKey = key;
+    const main = document.getElementById('main-content');
+    if (main && txnCurrentTab === 'IN - OUT LOGS') renderTransactionsView(main);
+  }
+}, 60000);
 
 window.handleTxnHistoryPageChange = function (newPage) {
   txnHistoryPage = newPage;
