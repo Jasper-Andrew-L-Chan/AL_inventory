@@ -2247,11 +2247,16 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   // Real Excel date (serial number) so the cell stays a valid date, shown as "December 16, 2026"
   const excelDate = ymd => {
     const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
-    return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : '';
+    if (!m) return '';
+    if (+m[1] < 1900) return longDate(ymd) + ' (CHECK YEAR)';   // Excel cannot hold dates before 1900; show what was entered
+    return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000);
   };
   const longDate = ymd => {
     const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
-    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }) : '';
+    if (!m) return '';
+    const dt = new Date(Date.UTC(2000, +m[2] - 1, +m[3]));
+    dt.setUTCFullYear(+m[1]);                                      // keeps years 0-99 as typed
+    return dt.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' }) + ', ' + m[1];
   };
   const itemsById = new Map(inventoryItems.map(i => [i.id, i]));
 
@@ -2361,8 +2366,8 @@ window.exportTransactionsCSV = async function (deliveredRange) {
           qty * congUnit,
           qty * cong,
           isFirst ? grandTotal : '',
-          receiveDate,
-          deliveryDate,
+          isFirst ? receiveDate : '',
+          isFirst ? deliveryDate : '',
           unitCost,
           qty * unitCost
         ]);
