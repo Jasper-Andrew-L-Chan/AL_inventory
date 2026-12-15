@@ -464,7 +464,7 @@ ${metrics.transactionCount === 0 ? `
             const maxSoldQty = Math.max(...topList.map(item => item[1].qty), 1);
 
             return `
-              <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+              <div style="display: flex; flex-direction: column; gap: 0.7rem; max-height: 250px; overflow-y: auto; padding-right: 8px;">
                 ${topList.map(([name, data], idx) => {
                   const percent = Math.round((data.qty / maxSoldQty) * 100);
                   return `
