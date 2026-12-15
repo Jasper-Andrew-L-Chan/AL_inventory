@@ -11,6 +11,11 @@
  * 5. Tabular audit log with search, filters, details, and receipt printing
  */
 
+// Receipt numbers are typed as plain numbers; older records carry an "IO-" prefix that is no longer shown
+function fmtReceipt(r) {
+  return String(r == null ? '' : r).replace(/^IO-/i, '');
+}
+
 function formatDateMMDDYY(dateStr) {
   if (!dateStr) return '';
   const cleanStr = String(dateStr).trim();
@@ -355,8 +360,8 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
             <input 
               type="text" 
               id="custReceiptNo" 
-              value="${escapeHtml(currentTxnForm.receiptNo)}" 
-              placeholder="e.g. IO-${2760 + allTxns.length} (or custom)" 
+              value="${escapeHtml(fmtReceipt(currentTxnForm.receiptNo))}" 
+              placeholder="e.g. 2760 (or custom)" 
               class="form-input" 
               style="font-family: monospace; font-weight: 600;"
               oninput="updateCustFormField('receiptNo', this.value)"
@@ -706,7 +711,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       </select>
                     </td>
                     <td style="font-family: monospace; font-weight: 700; color: var(--brand-charcoal);">
-                      ${t.receiptNo}
+                      ${escapeHtml(fmtReceipt(t.receiptNo))}
                     </td>
                     <td style="font-size: 0.82rem; vertical-align: top; padding-top: 0.75rem;">
                       <div style="font-weight: 700; color: var(--text-main); font-size: 0.84rem;">
@@ -787,7 +792,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                       <td colspan="11" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
-                            Transaction Breakdown: ${t.receiptNo} (${formatDateMMDDYY(t.date)} ${t.time})
+                            Transaction Breakdown: ${escapeHtml(fmtReceipt(t.receiptNo))} (${formatDateMMDDYY(t.date)} ${t.time})
                           </h4>
                           <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.6rem;">
                             <strong>Customer:</strong> ${escapeHtml(t.customerName)} | 
@@ -1528,7 +1533,7 @@ window.handleStartEditTxn = function (txnId) {
 
   // Populate form with existing transaction data
   currentTxnForm = {
-    receiptNo: txn.receiptNo || '',
+    receiptNo: fmtReceipt(txn.receiptNo),
     customerName: txn.customerName || '',
     budget: txn.budget > 0 ? txn.budget : '',
     barangay: txn.barangay || '',
@@ -1758,7 +1763,7 @@ window.saveCustomerTransaction = function () {
 
     showCustomTxnModal({
       title: 'Transaction Updated Successfully',
-      receiptNo: receiptName,
+      receiptNo: fmtReceipt(receiptName),
       message: `Transaction <strong>${receiptName}</strong> has been updated. Original medicines have been returned to inventory, and new items or substitutes have been deducted.`,
       iconType: 'success',
       onKeepEditing: () => {
@@ -1777,7 +1782,7 @@ window.saveCustomerTransaction = function () {
     showCustomTxnModal({
       title: 'Transaction Completed',
       receiptNo: newTxn.receiptNo,
-      message: `Transaction <strong>${newTxn.receiptNo}</strong> has been successfully recorded. <strong>${transactionItems.length}</strong> medicine item(s) have been deducted from inventory.`,
+      message: `Transaction <strong>${escapeHtml(fmtReceipt(newTxn.receiptNo))}</strong> has been successfully recorded. <strong>${transactionItems.length}</strong> medicine item(s) have been deducted from inventory.`,
       iconType: 'success',
       onKeepEditing: () => {
         // Open the newly created transaction directly in Edit/Restock mode
@@ -1817,7 +1822,7 @@ function showCustomTxnModal({ title, receiptNo, message, iconType = 'success', o
             ${title}
           </h3>
           <span style="display: inline-block; margin-top: 0.25rem; font-size: 0.76rem; font-weight: 700; color: var(--primary); background: var(--primary-light); padding: 2px 8px; border-radius: 4px; border: 1px solid var(--primary-border);">
-            Receipt: ${receiptNo}
+            Receipt: ${fmtReceipt(receiptNo)}
           </span>
         </div>
         <button type="button" id="closeCustomModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.15s ease;" onmouseover="this.style.background='var(--bg-muted)';" onmouseout="this.style.background='transparent';">
@@ -2112,7 +2117,7 @@ function renderDeliveredTabHtml(allTxns) {
   const rowHtml = t => `
     <tr class="txn-row ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}">
       <td style="vertical-align: top;">${formatDateMMDDYY(t.date)}<div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.time || '')}</div></td>
-      <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${escapeHtml(t.receiptNo || '')}</td>
+      <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${escapeHtml(fmtReceipt(t.receiptNo))}</td>
       <td style="vertical-align: top;">
         <div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(t.customerName || 'Walk-in')}</div>
         ${t.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(t.barangay)}</div>` : ''}
@@ -2224,9 +2229,11 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     return true;
   });
 
-  // Numerical (ascending) receipt order, e.g. IO-2 before IO-10
+  // Numerical (ascending) receipt order, e.g. 2 before 10
   const receiptNum = t => { const m = /([0-9]+) *$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
   txns.sort((a, b) => receiptNum(a) - receiptNum(b) || String(a.receiptNo || '').localeCompare(String(b.receiptNo || ''), undefined, { numeric: true }));
+  // Then cluster by barangay; the sort is stable so receipts stay ascending inside each barangay
+  sortTxnsByBarangay(txns);
   // Real Excel date (serial number) so the cell stays a valid date, shown as "December 16, 2026"
   const excelDate = ymd => {
     const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
@@ -2318,7 +2325,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
 
         rows.push([
           isFirst ? barangay : '',
-          isFirst ? (t.receiptNo || '') : '',
+          isFirst ? fmtReceipt(t.receiptNo) : '',
           isFirst ? customer : '',
           isFirst ? gl : '',
           desc,
@@ -2440,7 +2447,7 @@ function renderWeeklyDeliveredCardHtml() {
           return lines.map((l, i) => `
             <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
               <td style="vertical-align: top; white-space: nowrap;">${i === 0 ? escapeHtml(formatDateMMDDYY(d)) : ''}</td>
-              <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(o.txn.receiptNo || '') : ''}</td>
+              <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(fmtReceipt(o.txn.receiptNo)) : ''}</td>
               <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(o.txn.customerName || 'Walk-in')}</div>${o.txn.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(o.txn.barangay)}</div>` : ''}` : ''}</td>
               <td style="font-size: 0.82rem; vertical-align: top;">${escapeHtml(l.name)}</td>
               <td style="text-align: center; font-weight: 700; vertical-align: top;">${l.qty}</td>
@@ -2510,7 +2517,7 @@ window.exportWeeklyDeliveredExcel = async function () {
       lines.forEach((l, i) => {
         table.push([
           excelDate(d),
-          i === 0 ? (o.txn.receiptNo || '') : '',
+          i === 0 ? fmtReceipt(o.txn.receiptNo) : '',
           i === 0 ? (o.txn.customerName || 'Walk-in') : '',
           i === 0 ? (o.txn.barangay || '').toUpperCase() : '',
           l.name,

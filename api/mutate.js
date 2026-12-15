@@ -42,11 +42,11 @@ async function reserveReceipt(txnId, wanted) {
   const existing = await L.rcmd('GET', 'al:rcptfor:' + txnId);
   if (existing) return existing;
   let rn = String(wanted || '').trim();
-  if (!rn) rn = 'IO-' + (await L.rcmd('INCR', L.K.rcptCounter));
+  if (!rn) rn = String(await L.rcmd('INCR', L.K.rcptCounter));
   for (let i = 0; i < 100; i++) {
     const added = await L.rcmd('SADD', L.K.receipts, rn);
     if (Number(added) === 1) break;
-    rn = 'IO-' + (await L.rcmd('INCR', L.K.rcptCounter));
+    rn = String(await L.rcmd('INCR', L.K.rcptCounter));
   }
   await L.rcmd('SET', 'al:rcptfor:' + txnId, rn, 'EX', '604800');
   return rn;

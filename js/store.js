@@ -826,9 +826,9 @@ class PharmacyStore {
 
   addTransaction(txnData) {
     const txns = this.getTransactions();
-    // Next receipt number = highest existing IO-#### + 1 (the server guarantees uniqueness across PCs).
+    // Next receipt number = highest existing number + 1 (the server guarantees uniqueness across PCs).
     const highest = txns.reduce((max, t) => {
-      const m = /^IO-(\d+)$/.exec(t.receiptNo || '');
+      const m = /^(?:IO-)?([0-9]+)$/.exec(t.receiptNo || '');
       return m ? Math.max(max, Number(m[1])) : max;
     }, 2759);
     const receiptNum = highest + 1;
@@ -838,7 +838,7 @@ class PharmacyStore {
     const newTxn = {
       id: 'txn-' + Date.now() + '-' + uniqueSuffix,
       _ord: Date.now(),
-      receiptNo: txnData.receiptNo || 'IO-' + receiptNum,
+      receiptNo: txnData.receiptNo || String(receiptNum),
       customerName: txnData.customerName || 'Walk-in Customer',
       budget: Number(txnData.budget || 0),
       barangay: txnData.barangay || '',
