@@ -2232,8 +2232,18 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   // Numerical (ascending) receipt order, e.g. 2 before 10
   const receiptNum = t => { const m = /([0-9]+) *$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
   txns.sort((a, b) => receiptNum(a) - receiptNum(b) || String(a.receiptNo || '').localeCompare(String(b.receiptNo || ''), undefined, { numeric: true }));
-  // Then cluster by barangay; the sort is stable so receipts stay ascending inside each barangay
-  sortTxnsByBarangay(txns);
+  // Group by the existing day color first (Mon-Fri, uncolored last), then by barangay in natural order
+  // (Brgy 1, 1 A, 1 B, 2, 2 A ...). The sort is stable, so receipts stay ascending inside each barangay.
+  const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const dayRank = t => { const i = DAY_ORDER.indexOf(t.weekDay); return i === -1 ? DAY_ORDER.length : i; };
+  const brgyKey = t => normalizeBarangayName(t.barangay).replace(/^Barangay /, '').replace(/([0-9])([A-Za-z])/g, '$1 $2').toLowerCase();
+  txns.sort((a, b) => {
+    if (dayRank(a) !== dayRank(b)) return dayRank(a) - dayRank(b);
+    const ua = normalizeBarangayName(a.barangay) === 'Barangay Not Specified';
+    const ub = normalizeBarangayName(b.barangay) === 'Barangay Not Specified';
+    if (ua !== ub) return ua ? 1 : -1;
+    return brgyKey(a).localeCompare(brgyKey(b), undefined, { numeric: true, sensitivity: 'base' });
+  });
   // Real Excel date (serial number) so the cell stays a valid date, shown as "December 16, 2026"
   const excelDate = ymd => {
     const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(ymd || ''));
@@ -2249,6 +2259,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     'BARANGAY',
     'RECEIPT NO.',
     'NAME',
+    'INSULIN',
     'GL',
     'DESCRIPTION',
     'QTY',
@@ -2265,6 +2276,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
 
   const rows = [];
   const rowFills = [];
+  const spacerRows = new Set();
 
   // Group by delivery date (oldest first); orders not yet delivered go last. Barangay order is kept inside each group.
   const brgyMap = new Map();
@@ -2279,11 +2291,24 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     const label = dKey ? `DELIVERED: ${longDate(dKey)} (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})` : `NOT YET DELIVERED (${groupTxns.length} order${groupTxns.length === 1 ? '' : 's'})`;
     rows.push([label, ...new Array(headers.length - 1).fill('')]);
     rowFills.push('FCE4D6');
+    let prevGroupKey = null;
     groupTxns.forEach(t => {
+      // Visible gap whenever the color group or barangay changes
+      const groupKey = dayRank(t) + '|' + brgyKey(t);
+      if (prevGroupKey !== null && groupKey !== prevGroupKey) {
+        spacerRows.add(rows.length);
+        rows.push(new Array(headers.length).fill(''));
+        rowFills.push(null);
+      }
+      prevGroupKey = groupKey;
       const customer = (t.customerName || 'Walk-in').trim();
       const barangay = (t.barangay || '').trim().toUpperCase();
       const gl = t.budget > 0 ? Number(t.budget) : '';
-      const receiveDate = excelDate(t.date);
+      // Receive date: the order's own date; if it is missing, fall back to the day it was encoded (_ord timestamp)
+      const receiveYmd = t.date || (Number(t._ord) > 0 ? window.pharmacyStore.getManilaDateStr(new Date(Number(t._ord))) : '');
+      const receiveDate = excelDate(receiveYmd);
+      const deliveryDate = excelDate(t.deliveryDate);
+      const insulin = (t.insulinType || '').trim();
       const items = t.items && t.items.length > 0 ? t.items : [
         {
           name: 'No items recorded',
@@ -2327,6 +2352,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
           isFirst ? barangay : '',
           isFirst ? fmtReceipt(t.receiptNo) : '',
           isFirst ? customer : '',
+          isFirst ? insulin : '',
           isFirst ? gl : '',
           desc,
           qty,
@@ -2335,8 +2361,8 @@ window.exportTransactionsCSV = async function (deliveredRange) {
           qty * congUnit,
           qty * cong,
           isFirst ? grandTotal : '',
-          isFirst ? receiveDate : '',
-          isFirst ? excelDate(t.deliveryDate) : '',
+          receiveDate,
+          deliveryDate,
           unitCost,
           qty * unitCost
         ]);
@@ -2349,8 +2375,9 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   const sheet = xlsx.utils.aoa_to_sheet(table);
   const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
-  const moneyColumns = [3, 6, 7, 8, 9, 10, 13, 14];
-  const dateColumns = [11, 12];
+  const moneyColumns = [4, 7, 8, 9, 10, 11, 14, 15];
+  const dateColumns = [12, 13];
+  const centerColumns = [1, 6];
   const merges = [...headerRows].map(r => ({ s: { r: r + 1, c: 0 }, e: { r: r + 1, c: headers.length - 1 } }));
   sheet['!merges'] = merges;
 
@@ -2358,17 +2385,23 @@ window.exportTransactionsCSV = async function (deliveredRange) {
     row.forEach((value, c) => {
       const cell = sheet[xlsx.utils.encode_cell({ r, c })];
       const fill = r === 0 ? 'D9D9D9' : rowFills[r - 1];
-      cell.s = { border };
+      const isSpacer = r > 0 && spacerRows.has(r - 1);
+      cell.s = isSpacer ? {} : { border, alignment: { vertical: 'center', horizontal: dateColumns.includes(c) ? 'left' : centerColumns.includes(c) ? 'center' : (moneyColumns.includes(c) ? 'right' : 'left'), wrapText: c === 3 || c === 5 } };
       if (r === 0 || headerRows.has(r - 1)) cell.s.font = { bold: true };
       if (fill) cell.s.fill = { patternType: 'solid', fgColor: { rgb: fill } };
       if (r > 0 && cell.t === 'n' && dateColumns.includes(c)) cell.z = 'mmmm d, yyyy';
       else if (r > 0 && cell.t === 'n' && moneyColumns.includes(c)) cell.z = '0.00';
     });
   });
-  sheet['!cols'] = [16, 14, 26, 11, 46, 7, 12, 12, 18, 14, 12, 20, 20, 12, 12].map(wch => ({ wch }));
+  sheet['!cols'] = [20, 14, 28, 16, 13, 52, 8, 13, 13, 18, 15, 13, 22, 22, 13, 14].map(wch => ({ wch }));
+  // Print setup: landscape, fit all columns on one page width, repeat the header row on every page
+  sheet['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  sheet['!sheetPr'] = { pageSetUpPr: { fitToPage: true } };
+  sheet['!margins'] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
+  book.Workbook = { Names: [{ Name: '_xlnm.Print_Titles', Ref: "'In-Out'!$1:$1", Sheet: 0 }] };
   xlsx.writeFile(book, deliveredRange ? `AffordaLabs_Delivered_${deliveredRange.from === deliveredRange.to ? deliveredRange.from : deliveredRange.from + '_to_' + deliveredRange.to}.xlsx` : `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
 
