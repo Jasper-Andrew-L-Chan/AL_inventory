@@ -213,6 +213,7 @@ function renderTransactionsView(container) {
   });
 
   const filteredTxns = allTxns.filter(t => {
+    if (t.weekDay) return false; // colored orders live in the Weekly Delivered card
     if (txnSearchFilters.date) {
       const q = txnSearchFilters.date.trim().toLowerCase();
       const rawDate = String(t.date || '').toLowerCase();
@@ -2180,6 +2181,7 @@ window.handleTxnDayChange = function (txnId, select) {
   const row = select.closest('tr');
   row.className = 'txn-row' + (select.value ? ' day-row-' + select.value.toLowerCase() : '');
   window.pharmacyStore.setTransactionDay(txnId, select.value);
+  renderTransactionsView(document.getElementById('main-content')); // move the order into / out of the Weekly Delivered card
 };
 
 // Same fills as the day dropdown, so the spreadsheet matches the screen
@@ -2411,20 +2413,9 @@ window.exportTransactionsCSV = async function (deliveredRange) {
 };
 
 // ── Weekly Delivered Medicines (In-Out Logs) ────────────────────────────────
-// Weeks run Monday–Sunday and are based on each order's actual Date Delivered.
-// The card always shows the most recently COMPLETED week, so it rolls over by itself every Monday.
-function getLastCompletedDeliveryWeek() {
-  const t = DateFilter.today();
-  const [y, m, d] = t.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();          // 0 = Sunday
-  const sinceMonday = (dow + 6) % 7;
-  const fmt = dt => dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '-' + String(dt.getUTCDate()).padStart(2, '0');
-  return {
-    from: fmt(new Date(Date.UTC(y, m - 1, d - sinceMonday - 7))),
-    to: fmt(new Date(Date.UTC(y, m - 1, d - sinceMonday - 1)))
-  };
-}
-
+// Every order that has a day color (Monday–Friday) is moved out of the main log and kept here,
+// grouped by Date Delivered (falls back to the received date), newest date first.
+// Nothing rolls over or disappears by itself: staff remove records manually (select → Delete / Save).
 function formatLongYmd(ymd, withWeekday) {
   const [y, m, d] = String(ymd).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
@@ -2432,25 +2423,37 @@ function formatLongYmd(ymd, withWeekday) {
   });
 }
 
+const weeklySelected = new Set(); // transaction ids ticked in the card (survives re-renders)
+
+function weeklyDateKey(t) {
+  const norm = v => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v || '')); return m ? m[1] : ''; };
+  return norm(t.deliveryDate) || norm(t.date) || '';
+}
+
 // One source of truth for both the card and the Excel download, so they always match.
-function getWeeklyDeliveredData() {
-  const week = getLastCompletedDeliveryWeek();
+// onlyIds (optional Set) limits the result to the selected orders.
+function getWeeklyDeliveredData(onlyIds) {
   const inventoryItems = window.pharmacyStore.getItems();
   const seen = new Set();
   const orders = window.pharmacyStore.getTransactions().filter(t => {
-    if (!t.deliveryDate || t.status === 'Refunded') return false;
-    if (t.deliveryDate < week.from || t.deliveryDate > week.to) return false;
+    if (!t.weekDay || t.status === 'Refunded') return false;
+    if (onlyIds && !onlyIds.has(t.id)) return false;
     if (seen.has(t.id)) return false;                                // never list an order twice
     seen.add(t.id);
     return true;
   });
   const recNum = t => { const m = /([0-9]+) *$/.exec(String(t.receiptNo || '')); return m ? Number(m[1]) : Infinity; };
-  orders.sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0) || recNum(a) - recNum(b));
+  // newest date first (12/16, then 12/15, then 12/14 ...), receipts ascending inside a date
+  orders.sort((a, b) => {
+    const ka = weeklyDateKey(a), kb = weeklyDateKey(b);
+    return (ka < kb ? 1 : ka > kb ? -1 : 0) || recNum(a) - recNum(b);
+  });
 
   const days = new Map();
   let totalAmount = 0, totalQty = 0;
   orders.forEach(t => {
-    if (!days.has(t.deliveryDate)) days.set(t.deliveryDate, []);
+    const key = weeklyDateKey(t);
+    if (!days.has(key)) days.set(key, []);
     const lines = (t.items && t.items.length ? t.items : []).map(item => {
       const matched = findMatchingExcelInventoryItem(item, inventoryItems);
       const qty = Number(item.qty || 0);
@@ -2465,25 +2468,37 @@ function getWeeklyDeliveredData() {
     const orderTotal = Number(t.netTotal) || lines.reduce((s, l) => s + l.amount, 0);
     totalAmount += orderTotal;
     totalQty += lines.reduce((s, l) => s + l.qty, 0);
-    days.get(t.deliveryDate).push({ txn: t, lines, orderTotal });
+    days.get(key).push({ txn: t, lines, orderTotal });
   });
-  return { week, days, orderCount: orders.length, totalAmount, totalQty };
+  return { days, orderCount: orders.length, totalAmount, totalQty };
 }
 
 function renderWeeklyDeliveredCardHtml() {
-  const { week, days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
-  const title = formatLongYmd(week.from) + ' – ' + formatLongYmd(week.to);
+  const { days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
+  // forget selections for orders that no longer exist
+  const liveIds = new Set([...days.values()].flat().map(o => o.txn.id));
+  [...weeklySelected].forEach(id => { if (!liveIds.has(id)) weeklySelected.delete(id); });
+  const selCount = weeklySelected.size;
+  const allChecked = orderCount > 0 && selCount === orderCount;
+  const cbStyle = 'width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary);';
 
   const body = orderCount === 0
-    ? `<tr><td colspan="6" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered during this week.</td></tr>`
-    : [...days.entries()].map(([d, orders]) => `
-        <tr><td colspan="6" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
-          ${escapeHtml(formatLongYmd(d, true))} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span>
+    ? `<tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No colored (day-assigned) orders yet. Pick a day on an order in the log above and it will move here.</td></tr>`
+    : [...days.entries()].map(([d, orders]) => {
+        const dayAll = orders.every(o => weeklySelected.has(o.txn.id));
+        return `
+        <tr><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+          <label style="display: inline-flex; align-items: center; gap: 0.6rem; cursor: pointer; margin: 0;">
+            <input type="checkbox" style="${cbStyle}" ${dayAll ? 'checked' : ''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
+            <span>${d ? escapeHtml(formatLongYmd(d, true)) : 'No date'} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span></span>
+          </label>
         </td></tr>
         ${orders.map(o => {
           const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
+          const checked = weeklySelected.has(o.txn.id);
           return lines.map((l, i) => `
             <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
+              <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" style="${cbStyle}" ${checked ? 'checked' : ''} onchange="weeklyToggleOne('${o.txn.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(o.txn.receiptNo))}" />` : ''}</td>
               <td style="vertical-align: top; white-space: nowrap;">${i === 0 ? escapeHtml(formatDateMMDDYY(d)) : ''}</td>
               <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(fmtReceipt(o.txn.receiptNo)) : ''}</td>
               <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(o.txn.customerName || 'Walk-in')}</div>${o.txn.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(o.txn.barangay)}</div>` : ''}` : ''}</td>
@@ -2492,27 +2507,36 @@ function renderWeeklyDeliveredCardHtml() {
               <td style="text-align: right; font-weight: 800; vertical-align: top;">${i === 0 ? '₱' + fmtMoney(o.orderTotal) : ''}</td>
             </tr>`).join('');
         }).join('')}
-      `).join('');
+      `;
+      }).join('');
+
+  const btn = (label, icon, onclick, extra) => `<button type="button" onclick="${onclick}" class="btn-primary" style="display: flex; align-items: center; gap: 0.5rem; ${extra}"><i data-lucide="${icon}" style="width: 15px; height: 15px;"></i><span>${label}</span></button>`;
 
   return `
-    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-top: 1.5rem;">
+    <div id="weeklyDeliveredCard" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-top: 1.5rem;">
       <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
         <div>
           <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 6px;">
             <i data-lucide="truck" style="width: 17px; height: 17px; color: var(--primary);"></i>
             <span>Weekly Delivered Medicines</span>
           </h4>
-          <div style="font-size: 0.75rem; color: var(--text-muted);">Delivery week: <strong>${escapeHtml(title)}</strong> (Mon–Sun, by Date Delivered) &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">Colored orders, grouped by Date Delivered (newest first) &middot; kept until you remove them &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
         </div>
-        <button type="button" onclick="exportWeeklyDeliveredExcel()" class="btn-primary" style="background: var(--brand-charcoal); display: flex; align-items: center; gap: 0.5rem;">
-          <i data-lucide="download" style="width: 15px; height: 15px;"></i>
-          <span>Download Excel</span>
-        </button>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+          <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0;">
+            <input type="checkbox" style="${cbStyle}" ${allChecked ? 'checked' : ''} ${orderCount === 0 ? 'disabled' : ''} onchange="weeklyToggleAll(this.checked)" /> Select all
+          </label>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">${selCount} selected</span>
+          ${btn('Save Selected', 'download', 'exportWeeklyDeliveredExcel(true)', `background: var(--brand-charcoal); ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+          ${btn('Delete Selected', 'trash-2', 'weeklyDeleteSelected()', `background: #dc2626; ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+          ${btn('Download All', 'download', 'exportWeeklyDeliveredExcel(false)', `background: var(--brand-charcoal); ${orderCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+        </div>
       </div>
-      <div style="max-height: 420px; overflow: auto;">
+      <div style="max-height: 520px; overflow: auto;">
         <table class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2;">
             <tr style="background: var(--bg-subtle);">
+              <th style="width: 34px;"></th>
               <th>Date Delivered</th>
               <th>Receipt No.</th>
               <th>Customer / Barangay</th>
@@ -2528,11 +2552,47 @@ function renderWeeklyDeliveredCardHtml() {
   `;
 }
 
-window.exportWeeklyDeliveredExcel = async function () {
+// Redraw the logs but keep the weekly card's own scroll position
+function rerenderWeeklyCard() {
+  const card = document.getElementById('weeklyDeliveredCard');
+  const scroller = card ? card.querySelector('div[style*="max-height"]') : null;
+  const top = scroller ? scroller.scrollTop : 0;
+  rerenderLogsKeepScroll();
+  const fresh = document.getElementById('weeklyDeliveredCard');
+  const s2 = fresh ? fresh.querySelector('div[style*="max-height"]') : null;
+  if (s2) s2.scrollTop = top;
+}
+
+window.weeklyToggleOne = function (id, on) {
+  if (on) weeklySelected.add(id); else weeklySelected.delete(id);
+  rerenderWeeklyCard();
+};
+window.weeklyToggleDay = function (dateKey, on) {
+  const { days } = getWeeklyDeliveredData();
+  (days.get(dateKey) || []).forEach(o => { if (on) weeklySelected.add(o.txn.id); else weeklySelected.delete(o.txn.id); });
+  rerenderWeeklyCard();
+};
+window.weeklyToggleAll = function (on) {
+  const { days } = getWeeklyDeliveredData();
+  weeklySelected.clear();
+  if (on) [...days.values()].flat().forEach(o => weeklySelected.add(o.txn.id));
+  rerenderWeeklyCard();
+};
+window.weeklyDeleteSelected = function () {
+  const ids = [...weeklySelected];
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} selected order record${ids.length === 1 ? '' : 's'}? This cannot be undone.\n\nTip: use "Save Selected" first if you want an Excel copy.`)) return;
+  ids.forEach(id => window.pharmacyStore.deleteTransaction(id, false));
+  weeklySelected.clear();
+  renderTransactionsView(document.getElementById('main-content'));
+};
+
+window.exportWeeklyDeliveredExcel = async function (selectedOnly) {
   let xlsx;
   try { xlsx = await loadStyledXlsx(); } catch (err) { alert(err.message); return; }
 
-  const { week, days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
+  const { days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData(selectedOnly ? new Set(weeklySelected) : null);
+  if (!orderCount) { alert('Nothing to save.'); return; }
   const excelDate = ymd => {
     const [y, m, d] = ymd.split('-').map(Number);
     return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
@@ -2540,7 +2600,7 @@ window.exportWeeklyDeliveredExcel = async function () {
   const headers = ['DATE DELIVERED', 'RECEIPT NO.', 'CUSTOMER', 'BARANGAY', 'MEDICINE (GENERIC / BRAND)', 'QTY DELIVERED', 'TOTAL AMOUNT'];
   const cols = headers.length;
   const blank = n => new Array(n).fill('');
-  const title = 'WEEKLY DELIVERED MEDICINES: ' + formatLongYmd(week.from).toUpperCase() + ' TO ' + formatLongYmd(week.to).toUpperCase();
+  const title = 'WEEKLY DELIVERED MEDICINES' + (selectedOnly ? ' (SELECTED)' : '');
 
   const table = [[title, ...blank(cols - 1)], [`${orderCount} order${orderCount === 1 ? '' : 's'} delivered`, ...blank(cols - 1)], headers];
   const kinds = ['title', 'sub', 'head'];
@@ -2548,13 +2608,13 @@ window.exportWeeklyDeliveredExcel = async function () {
 
   days.forEach((orders, d) => {
     merges.push({ s: { r: table.length, c: 0 }, e: { r: table.length, c: cols - 1 } });
-    table.push([formatLongYmd(d, true) + ` (${orders.length} order${orders.length === 1 ? '' : 's'})`, ...blank(cols - 1)]);
+    table.push([(d ? formatLongYmd(d, true) : 'No date') + ` (${orders.length} order${orders.length === 1 ? '' : 's'})`, ...blank(cols - 1)]);
     kinds.push('day');
     orders.forEach(o => {
       const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
       lines.forEach((l, i) => {
         table.push([
-          excelDate(d),
+          d ? excelDate(d) : '',
           i === 0 ? fmtReceipt(o.txn.receiptNo) : '',
           i === 0 ? (o.txn.customerName || 'Walk-in') : '',
           i === 0 ? (o.txn.barangay || '').toUpperCase() : '',
@@ -2568,7 +2628,7 @@ window.exportWeeklyDeliveredExcel = async function () {
     table.push(['', '', '', '', 'DAY TOTAL', orders.reduce((s, o) => s + o.lines.reduce((q, l) => q + l.qty, 0), 0), orders.reduce((s, o) => s + o.orderTotal, 0)]);
     kinds.push('total');
   });
-  table.push(['', '', '', '', 'WEEK TOTAL', totalQty, totalAmount]);
+  table.push(['', '', '', '', 'GRAND TOTAL', totalQty, totalAmount]);
   kinds.push('total');
 
   const sheet = xlsx.utils.aoa_to_sheet(table);
@@ -2595,22 +2655,8 @@ window.exportWeeklyDeliveredExcel = async function () {
 
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'Weekly Delivered');
-  xlsx.writeFile(book, `AffordaLabs_Weekly_Delivered_${week.from}_to_${week.to}.xlsx`);
+  xlsx.writeFile(book, `AffordaLabs_Weekly_Delivered${selectedOnly ? '_Selected' : ''}_${DateFilter.today()}.xlsx`);
 };
-
-// Roll the card over on its own when a new delivery week begins (checked once a minute, only on the Logs tab)
-let weeklyCardWeekKey = null;
-setInterval(() => {
-  if (!window.pharmacyStore || typeof DateFilter === 'undefined') return;
-  const w = getLastCompletedDeliveryWeek();
-  const key = w.from + '|' + w.to;
-  if (weeklyCardWeekKey === null) { weeklyCardWeekKey = key; return; }
-  if (key !== weeklyCardWeekKey) {
-    weeklyCardWeekKey = key;
-    const main = document.getElementById('main-content');
-    if (main && txnCurrentTab === 'IN - OUT LOGS') renderTransactionsView(main);
-  }
-}, 60000);
 
 window.handleTxnHistoryPageChange = function (newPage) {
   txnHistoryPage = newPage;
