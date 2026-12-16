@@ -38,10 +38,16 @@ async function firstTime(opId) {
   return r === 'OK';
 }
 
-async function reserveReceipt(txnId, wanted) {
+async function reserveReceipt(txnId, wanted, auto) {
   const existing = await L.rcmd('GET', 'al:rcptfor:' + txnId);
   if (existing) return existing;
   let rn = String(wanted || '').trim();
+  if (rn && !auto) {
+    // The staff typed this receipt number: keep it exactly as entered, never replace it.
+    await L.rcmd('SADD', L.K.receipts, rn);
+    await L.rcmd('SET', 'al:rcptfor:' + txnId, rn, 'EX', '604800');
+    return rn;
+  }
   if (!rn) rn = String(await L.rcmd('INCR', L.K.rcptCounter));
   for (let i = 0; i < 100; i++) {
     const added = await L.rcmd('SADD', L.K.receipts, rn);
@@ -137,7 +143,7 @@ async function applyOp(op, user) {
     case 'txn.add': {
       const t = op.txn;
       if (!isObj(t) || !isId(t.id)) return { ok: false, error: 'Invalid transaction' };
-      const receiptNo = await reserveReceipt(t.id, t.receiptNo);
+      const receiptNo = await reserveReceipt(t.id, t.receiptNo, t.receiptAuto === true);
       const stored = { ...t, receiptNo };
       await L.rpipeline([['HSET', L.K.txns, t.id, JSON.stringify(stored)], L.bumpCmd()]);
       return { ok: true, receiptNo };

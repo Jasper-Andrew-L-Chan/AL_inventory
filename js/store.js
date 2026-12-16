@@ -163,6 +163,29 @@ class PharmacyStore {
     });
     window.addEventListener('online', () => this.syncFromServer(true));
     window.addEventListener('focus', () => this.syncFromServer());
+
+    // Another tab/window of this app on the same computer wrote to the shared local cache
+    // (e.g. Current Stock edited on the Inventory page). Drop this page's in-memory copy and
+    // re-render so the latest quantities show up without a manual refresh.
+    window.addEventListener('storage', (e) => {
+      if (e.storageArea !== localStorage) return;
+      if (e.key === null) { // cache cleared (logout in the other tab)
+        this._itemsCache = null;
+        this._txnsCache = null;
+        return;
+      }
+      if (e.key === STORAGE_KEYS.OUTBOX) {
+        if (!this.isFlushing) this.outbox = this.loadOutbox();
+        return;
+      }
+      const changed = { items: false, txns: false, settings: false, drawer: false, users: false };
+      if (e.key === STORAGE_KEYS.ITEMS) { this._itemsCache = null; changed.items = true; }
+      else if (e.key === STORAGE_KEYS.TRANSACTIONS) { this._txnsCache = null; changed.txns = true; }
+      else if (e.key === STORAGE_KEYS.SETTINGS) changed.settings = true;
+      else if (e.key === STORAGE_KEYS.DRAWER) changed.drawer = true;
+      else return;
+      window.dispatchEvent(new CustomEvent('pharmacy:remote-sync', { detail: changed }));
+    });
   }
 
   /** Begin polling the central database. Resolves after the first full sync. */
@@ -839,6 +862,7 @@ class PharmacyStore {
       id: 'txn-' + Date.now() + '-' + uniqueSuffix,
       _ord: Date.now(),
       receiptNo: txnData.receiptNo || String(receiptNum),
+      receiptAuto: !txnData.receiptNo,   // true = system-suggested, server may pick another if taken
       customerName: txnData.customerName || 'Walk-in Customer',
       budget: Number(txnData.budget || 0),
       barangay: txnData.barangay || '',
