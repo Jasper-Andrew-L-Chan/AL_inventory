@@ -2434,6 +2434,7 @@ function weeklyDateKey(t) {
 // onlyIds (optional Set) limits the result to the selected orders.
 function getWeeklyDeliveredData(onlyIds) {
   const inventoryItems = window.pharmacyStore.getItems();
+  const matchCache = new Map();
   const seen = new Set();
   const orders = window.pharmacyStore.getTransactions().filter(t => {
     if (!t.weekDay || t.status === 'Refunded') return false;
@@ -2455,7 +2456,11 @@ function getWeeklyDeliveredData(onlyIds) {
     const key = weeklyDateKey(t);
     if (!days.has(key)) days.set(key, []);
     const lines = (t.items && t.items.length ? t.items : []).map(item => {
-      const matched = findMatchingExcelInventoryItem(item, inventoryItems);
+      // The inventory match is slow (scans every item), so do it once per distinct medicine, not once per line
+      const mKey = [item.actualInventoryId || item.id || '', item.actualSuppliedName || item.name || item.requestedName || '', item.unitPrice || 0, item.congPrice || 0].join('|');
+      let matched;
+      if (matchCache.has(mKey)) matched = matchCache.get(mKey);
+      else { matched = findMatchingExcelInventoryItem(item, inventoryItems); matchCache.set(mKey, matched); }
       const qty = Number(item.qty || 0);
       const cong = Number(item.congPrice) > 0 ? Number(item.congPrice) : Number(item.price || item.sellingPrice || 0);
       const amount = (item.subtotal !== undefined && item.subtotal !== null) ? Number(item.subtotal) : qty * cong;
