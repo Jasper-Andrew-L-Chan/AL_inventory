@@ -2423,6 +2423,7 @@ function formatLongYmd(ymd, withWeekday) {
   });
 }
 
+let weeklyColorFilter = ''; // '' = all colors, otherwise a weekday name (Monday...)
 const weeklySelected = new Set(); // transaction ids ticked in the card (survives re-renders)
 
 function weeklyDateKey(t) {
@@ -2438,6 +2439,7 @@ function getWeeklyDeliveredData(onlyIds) {
   const seen = new Set();
   const orders = window.pharmacyStore.getTransactions().filter(t => {
     if (!t.weekDay || t.status === 'Refunded') return false;
+    if (weeklyColorFilter && t.weekDay !== weeklyColorFilter) return false;
     if (onlyIds && !onlyIds.has(t.id)) return false;
     if (seen.has(t.id)) return false;                                // never list an order twice
     seen.add(t.id);
@@ -2488,13 +2490,13 @@ function renderWeeklyDeliveredCardHtml() {
   const cbStyle = 'width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary);';
 
   const body = orderCount === 0
-    ? `<tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No colored (day-assigned) orders yet. Pick a day on an order in the log above and it will move here.</td></tr>`
+    ? `<tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">${weeklyColorFilter ? 'No orders under ' + escapeHtml(weeklyColorFilter) + '.' : 'No colored (day-assigned) orders yet. Pick a day on an order in the log above and it will move here.'}</td></tr>`
     : [...days.entries()].map(([d, orders]) => {
         const dayAll = orders.every(o => weeklySelected.has(o.txn.id));
         return `
         <tr><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
           <label style="display: inline-flex; align-items: center; gap: 0.6rem; cursor: pointer; margin: 0;">
-            <input type="checkbox" style="${cbStyle}" ${dayAll ? 'checked' : ''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
+            <input type="checkbox" class="wk-day" data-date="${escapeHtml(d)}" style="${cbStyle}" ${dayAll ? 'checked' : ''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
             <span>${d ? escapeHtml(formatLongYmd(d, true)) : 'No date'} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span></span>
           </label>
         </td></tr>
@@ -2503,7 +2505,7 @@ function renderWeeklyDeliveredCardHtml() {
           const checked = weeklySelected.has(o.txn.id);
           return lines.map((l, i) => `
             <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
-              <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" style="${cbStyle}" ${checked ? 'checked' : ''} onchange="weeklyToggleOne('${o.txn.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(o.txn.receiptNo))}" />` : ''}</td>
+              <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" class="wk-cb" data-id="${o.txn.id}" data-date="${escapeHtml(d)}" style="${cbStyle}" ${checked ? 'checked' : ''} onchange="weeklyToggleOne('${o.txn.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(o.txn.receiptNo))}" />` : ''}</td>
               <td style="vertical-align: top; white-space: nowrap;">${i === 0 ? escapeHtml(formatDateMMDDYY(d)) : ''}</td>
               <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(fmtReceipt(o.txn.receiptNo)) : ''}</td>
               <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(o.txn.customerName || 'Walk-in')}</div>${o.txn.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(o.txn.barangay)}</div>` : ''}` : ''}</td>
@@ -2515,7 +2517,7 @@ function renderWeeklyDeliveredCardHtml() {
       `;
       }).join('');
 
-  const btn = (label, icon, onclick, extra) => `<button type="button" onclick="${onclick}" class="btn-primary" style="display: flex; align-items: center; gap: 0.5rem; ${extra}"><i data-lucide="${icon}" style="width: 15px; height: 15px;"></i><span>${label}</span></button>`;
+  const btn = (label, icon, onclick, id, extra) => `<button type="button" ${id ? 'id="' + id + '"' : ''} onclick="${onclick}" class="btn-primary" style="display: flex; align-items: center; gap: 0.5rem; ${extra}"><i data-lucide="${icon}" style="width: 15px; height: 15px;"></i><span>${label}</span></button>`;
 
   return `
     <div id="weeklyDeliveredCard" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-top: 1.5rem;">
@@ -2528,13 +2530,17 @@ function renderWeeklyDeliveredCardHtml() {
           <div style="font-size: 0.75rem; color: var(--text-muted);">Colored orders, grouped by Date Delivered (newest first) &middot; kept until you remove them &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+          <select class="day-select ${weeklyColorFilter ? 'day-' + weeklyColorFilter.toLowerCase() : ''}" onchange="handleWeeklyColorFilter(this.value)" aria-label="Show orders by color">
+            <option value="" ${weeklyColorFilter ? '' : 'selected'}>ALL COLORS</option>
+            ${WEEK_DAYS.map(d => `<option class="day-${d.toLowerCase()}" value="${d}" ${weeklyColorFilter === d ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}
+          </select>
           <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0;">
-            <input type="checkbox" style="${cbStyle}" ${allChecked ? 'checked' : ''} ${orderCount === 0 ? 'disabled' : ''} onchange="weeklyToggleAll(this.checked)" /> Select all
+            <input type="checkbox" id="wk-all" style="${cbStyle}" ${allChecked ? 'checked' : ''} ${orderCount === 0 ? 'disabled' : ''} onchange="weeklyToggleAll(this.checked)" /> Select all
           </label>
-          <span style="font-size: 0.8rem; color: var(--text-muted);">${selCount} selected</span>
-          ${btn('Save Selected', 'download', 'exportWeeklyDeliveredExcel(true)', `background: var(--brand-charcoal); ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
-          ${btn('Delete Selected', 'trash-2', 'weeklyDeleteSelected()', `background: #dc2626; ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
-          ${btn('Download All', 'download', 'exportWeeklyDeliveredExcel(false)', `background: var(--brand-charcoal); ${orderCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+          <span id="wk-count" style="font-size: 0.8rem; color: var(--text-muted);">${selCount} selected</span>
+          ${btn('Save Selected', 'download', 'exportWeeklyDeliveredExcel(true)', 'wk-save', `background: var(--brand-charcoal); ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+          ${btn('Delete Selected', 'trash-2', 'weeklyDeleteSelected()', 'wk-del', `background: #dc2626; ${selCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
+          ${btn('Download All', 'download', 'exportWeeklyDeliveredExcel(false)', '', `background: var(--brand-charcoal); ${orderCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
         </div>
       </div>
       <div style="max-height: 520px; overflow: auto;">
@@ -2557,31 +2563,46 @@ function renderWeeklyDeliveredCardHtml() {
   `;
 }
 
-// Redraw the logs but keep the weekly card's own scroll position
-function rerenderWeeklyCard() {
-  const card = document.getElementById('weeklyDeliveredCard');
-  const scroller = card ? card.querySelector('div[style*="max-height"]') : null;
-  const top = scroller ? scroller.scrollTop : 0;
-  rerenderLogsKeepScroll();
-  const fresh = document.getElementById('weeklyDeliveredCard');
-  const s2 = fresh ? fresh.querySelector('div[style*="max-height"]') : null;
-  if (s2) s2.scrollTop = top;
+// Selection changes only touch the checkboxes and buttons (no page redraw), so ticking stays instant
+function weeklySyncUi() {
+  const boxes = [...document.querySelectorAll('#weeklyDeliveredCard .wk-cb')];
+  const byDate = new Map();
+  boxes.forEach(cb => {
+    cb.checked = weeklySelected.has(cb.dataset.id);
+    if (!byDate.has(cb.dataset.date)) byDate.set(cb.dataset.date, true);
+    if (!cb.checked) byDate.set(cb.dataset.date, false);
+  });
+  document.querySelectorAll('#weeklyDeliveredCard .wk-day').forEach(cb => { cb.checked = byDate.get(cb.dataset.date) === true; });
+  const n = boxes.filter(cb => cb.checked).length;
+  const all = document.getElementById('wk-all');
+  if (all) all.checked = boxes.length > 0 && n === boxes.length;
+  const count = document.getElementById('wk-count');
+  if (count) count.textContent = n + ' selected';
+  ['wk-save', 'wk-del'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.style.opacity = n ? '' : '0.45'; el.style.pointerEvents = n ? '' : 'none'; }
+  });
 }
-
+window.handleWeeklyColorFilter = function (day) {
+  weeklyColorFilter = day || '';
+  weeklySelected.clear();
+  rerenderLogsKeepScroll();
+};
 window.weeklyToggleOne = function (id, on) {
   if (on) weeklySelected.add(id); else weeklySelected.delete(id);
-  rerenderWeeklyCard();
+  weeklySyncUi();
 };
 window.weeklyToggleDay = function (dateKey, on) {
-  const { days } = getWeeklyDeliveredData();
-  (days.get(dateKey) || []).forEach(o => { if (on) weeklySelected.add(o.txn.id); else weeklySelected.delete(o.txn.id); });
-  rerenderWeeklyCard();
+  document.querySelectorAll('#weeklyDeliveredCard .wk-cb').forEach(cb => {
+    if (cb.dataset.date !== dateKey) return;
+    if (on) weeklySelected.add(cb.dataset.id); else weeklySelected.delete(cb.dataset.id);
+  });
+  weeklySyncUi();
 };
 window.weeklyToggleAll = function (on) {
-  const { days } = getWeeklyDeliveredData();
   weeklySelected.clear();
-  if (on) [...days.values()].flat().forEach(o => weeklySelected.add(o.txn.id));
-  rerenderWeeklyCard();
+  if (on) document.querySelectorAll('#weeklyDeliveredCard .wk-cb').forEach(cb => weeklySelected.add(cb.dataset.id));
+  weeklySyncUi();
 };
 window.weeklyDeleteSelected = function () {
   const ids = [...weeklySelected];
