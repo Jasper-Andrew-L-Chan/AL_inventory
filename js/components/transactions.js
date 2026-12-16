@@ -1975,10 +1975,17 @@ function normalizeBarangayName(raw) {
   return `Barangay ${titleCased}`;
 }
 
+let txnFilterTimer = null;
 window.updateTxnFilter = function (key, val) {
   txnSearchFilters[key] = val;
   txnHistoryPage = 1;
   txnVisibleCount = TXN_PAGE_SIZE;
+  // wait for a short pause in typing so every keystroke doesn't redraw the whole screen
+  clearTimeout(txnFilterTimer);
+  txnFilterTimer = setTimeout(applyTxnFilterRender, 250);
+};
+function applyTxnFilterRender() {
+  if (!document.querySelector('[id^="txnSearchInput_"]')) return; // user already left the logs page
   const activeEl = document.activeElement;
   const activeId = activeEl ? activeEl.id : null;
   const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
@@ -1997,7 +2004,7 @@ window.updateTxnFilter = function (key, val) {
       }
     }
   }
-};
+}
 
 window.clearAllTxnSearchFilters = function () {
   txnSearchFilters = {
@@ -2480,29 +2487,39 @@ function getWeeklyDeliveredData(onlyIds) {
   return { days, orderCount: orders.length, totalAmount, totalQty };
 }
 
+// The card is big, so it is only rebuilt when the orders, inventory or color filter actually change
+// (typing in the search boxes redraws the page but reuses this). Ticks are re-applied by weeklySyncUi().
+let weeklyCardCache = null;
 function renderWeeklyDeliveredCardHtml() {
+  const txns = window.pharmacyStore.getTransactions();
+  const items = window.pharmacyStore.getItems();
+  if (!weeklyCardCache || weeklyCardCache.txns !== txns || weeklyCardCache.items !== items || weeklyCardCache.filter !== weeklyColorFilter) {
+    weeklyCardCache = { txns, items, filter: weeklyColorFilter, html: buildWeeklyDeliveredCardHtml() };
+  }
+  queueMicrotask(weeklySyncUi);
+  return weeklyCardCache.html;
+}
+
+function buildWeeklyDeliveredCardHtml() {
   const { days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData();
-  // forget selections for orders that no longer exist
-  const liveIds = new Set([...days.values()].flat().map(o => o.txn.id));
-  [...weeklySelected].forEach(id => { if (!liveIds.has(id)) weeklySelected.delete(id); });
-  const selCount = weeklySelected.size;
-  const allChecked = orderCount > 0 && selCount === orderCount;
+  const selCount = 0;      // ticks are applied after drawing, so the cached HTML stays selection-free
+  const allChecked = false;
   const cbStyle = 'width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary);';
 
   const body = orderCount === 0
     ? `<tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">${weeklyColorFilter ? 'No orders under ' + escapeHtml(weeklyColorFilter) + '.' : 'No colored (day-assigned) orders yet. Pick a day on an order in the log above and it will move here.'}</td></tr>`
     : [...days.entries()].map(([d, orders]) => {
-        const dayAll = orders.every(o => weeklySelected.has(o.txn.id));
+        
         return `
         <tr><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
           <label style="display: inline-flex; align-items: center; gap: 0.6rem; cursor: pointer; margin: 0;">
-            <input type="checkbox" class="wk-day" data-date="${escapeHtml(d)}" style="${cbStyle}" ${dayAll ? 'checked' : ''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
+            <input type="checkbox" class="wk-day" data-date="${escapeHtml(d)}" style="${cbStyle}" ${''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
             <span>${d ? escapeHtml(formatLongYmd(d, true)) : 'No date'} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span></span>
           </label>
         </td></tr>
         ${orders.map(o => {
           const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
-          const checked = weeklySelected.has(o.txn.id);
+          const checked = false;
           return lines.map((l, i) => `
             <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
               <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" class="wk-cb" data-id="${o.txn.id}" data-date="${escapeHtml(d)}" style="${cbStyle}" ${checked ? 'checked' : ''} onchange="weeklyToggleOne('${o.txn.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(o.txn.receiptNo))}" />` : ''}</td>
@@ -2566,6 +2583,9 @@ function renderWeeklyDeliveredCardHtml() {
 // Selection changes only touch the checkboxes and buttons (no page redraw), so ticking stays instant
 function weeklySyncUi() {
   const boxes = [...document.querySelectorAll('#weeklyDeliveredCard .wk-cb')];
+  if (!boxes.length && !document.getElementById('weeklyDeliveredCard')) return;
+  const live = new Set(boxes.map(cb => cb.dataset.id));
+  [...weeklySelected].forEach(id => { if (!live.has(id)) weeklySelected.delete(id); });
   const byDate = new Map();
   boxes.forEach(cb => {
     cb.checked = weeklySelected.has(cb.dataset.id);
