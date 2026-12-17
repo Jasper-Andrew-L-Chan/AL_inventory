@@ -8,7 +8,7 @@ const L = require('./_lib');
 const USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
 
 async function saveUser(u) {
-  await L.rpipeline([['HSET', L.K.users, u.id, JSON.stringify(u)], L.bumpCmd()]);
+  await L.rpipeline([['HSET', L.K.users, u.id, JSON.stringify(u)], L.touchCmd('users')]);
 }
 
 function publicList(users) {
@@ -116,7 +116,7 @@ module.exports = L.handler(async (req, res) => {
     if (L.isAdminUser(target) && activeAdminCount(users, target.id) === 0) {
       return L.send(res, 400, { error: 'At least one active Owner/Administrator account must remain.' });
     }
-    await L.rpipeline([['HDEL', L.K.users, target.id], L.bumpCmd()]);
+    await L.rpipeline([['HDEL', L.K.users, target.id], L.touchCmd('users')]);
     return L.send(res, 200, { ok: true, users: publicList(await L.getAllUsers()) });
   }
 

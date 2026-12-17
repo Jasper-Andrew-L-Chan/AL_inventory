@@ -9,10 +9,13 @@
  *   al:txns      hash   txnId  -> transaction JSON
  *   al:settings  string pharmacy settings JSON
  *   al:drawer    string cash drawer JSON
- *   al:meta      hash   ver (change counter), shift (current shift id)
+ *   al:meta      hash   ver (change counter), shift (current shift id), logFrom / logVer (see TOUCH)
+ *   al:log       zset   what changed -> version of its last change ("i:<itemId>", "t:<txnId>",
+ *                       "settings", "drawer", "users"), so PCs download only what is new
  *   al:receipts  set    every receipt number ever issued (uniqueness)
  */
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -25,6 +28,7 @@ const K = {
   settings: 'al:settings',
   drawer: 'al:drawer',
   meta: 'al:meta',
+  log: 'al:log',
   receipts: 'al:receipts',
   rcptCounter: 'al:rcptctr'
 };
@@ -64,13 +68,45 @@ function toObj(flat) {
   return o;
 }
 
-function bumpCmd() {
-  return ['HINCRBY', K.meta, 'ver', '1'];
+/**
+ * Every change raises the version and records what changed, in one step.
+ * A PC that last saw version N can be sent just the changes after N, if N >= logFrom.
+ * '*' means "everything changed". logVer notices a version raised without a log entry
+ * (an older deployment still running), after which older PCs get a full download.
+ * KEYS[1] = al:meta, KEYS[2] = al:log
+ */
+const TOUCH_FN = `local function touch(names)
+  local v = redis.call('HINCRBY', KEYS[1], 'ver', 1)
+  local last = redis.call('HGET', KEYS[1], 'logVer')
+  if not last or tonumber(last) ~= v - 1 then redis.call('HSET', KEYS[1], 'logFrom', v - 1) end
+  redis.call('HSET', KEYS[1], 'logVer', v)
+  for i = 1, #names do
+    if names[i] == '*' then redis.call('HSET', KEYS[1], 'logFrom', v)
+    else redis.call('ZADD', KEYS[2], v, names[i]) end
+  end
+  return v
+end
+`;
+const TOUCH = TOUCH_FN + 'return touch(ARGV)';
+
+function touchCmd(...names) {
+  return ['EVAL', TOUCH, '2', K.meta, K.log, ...names];
 }
 
 // ── HTTP helpers ────────────────────────────────────────────────────────────
 function send(res, code, obj) {
   res.status(code).json(obj);
+}
+
+/** Large replies are compressed here: Vercel refuses replies over 4.5 MB, measured as we send them. */
+function sendLarge(req, res, obj) {
+  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return send(res, 200, obj);
+  const body = zlib.gzipSync(JSON.stringify(obj), { level: 5 });
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Encoding', 'gzip');
+  res.setHeader('Vary', 'Accept-Encoding');
+  res.end(body);
 }
 
 function readBody(req) {
@@ -226,7 +262,7 @@ async function ensureSeed() {
     status: 'Active'
   });
   u.mustChange = !process.env.ADMIN_PASSWORD;
-  await rpipeline([['HSET', K.users, u.id, JSON.stringify(u)], bumpCmd()]);
+  await rpipeline([['HSET', K.users, u.id, JSON.stringify(u)], touchCmd('users')]);
 }
 
 /** Authenticate request -> { user } or sends 401 and returns null. */
@@ -276,7 +312,7 @@ async function rollShift(shiftId) {
   for (let i = 0; i < args.length; i += 300) {
     await rcmd('HSET', K.stock, ...args.slice(i, i + 300));
   }
-  const r = await rpipeline([['HSET', K.meta, 'shift', shiftId], bumpCmd()]);
+  const r = await rpipeline([['HSET', K.meta, 'shift', shiftId], touchCmd('*')]);
   return Number(r[1]);
 }
 
@@ -305,8 +341,8 @@ function stockCmds(id, stock, mode) {
 }
 
 module.exports = {
-  K, ALL_PERMISSIONS, configured, rpipeline, rcmd, toObj, bumpCmd,
-  send, readBody, handler,
+  K, ALL_PERMISSIONS, configured, rpipeline, rcmd, toObj, touchCmd, TOUCH_FN,
+  send, sendLarge, readBody, handler,
   signToken, verifyToken, hashPassword, verifyPassword,
   isAdminUser, isActive, hasPerm, sanitizeUser, normalizePermissions,
   newUserRecord, getAllUsers, ensureSeed, authUser,

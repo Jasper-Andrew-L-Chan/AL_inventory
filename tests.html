@@ -33,7 +33,7 @@
     window.IMPORTED_MEDICINES_SEED = [];
     window.IMPORTED_MEDICINES_VERSION = '';
   </script>
-  <script src="js/store.js?v=20261116e"></script>
+  <script src="js/store.js?v=20261217c"></script>
   <script>
     (function () {
       const STORAGE_SNAP_KEYS = [
@@ -42,6 +42,10 @@
       ];
       const snapshot = {};
       STORAGE_SNAP_KEYS.forEach(k => { snapshot[k] = localStorage.getItem(k); });
+
+      // Keep test data out of the real app's storage: it would be uploaded or shown as real
+      PharmacyStore.prototype.storeOp = () => {};
+      PharmacyStore.prototype.persist = () => {};
 
       const results = [];
       function assert(cond, msg) {

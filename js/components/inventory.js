@@ -1366,6 +1366,7 @@ window.openEditMedicineModal = function(id) {
   document.getElementById('modalQty').value = item.currentStock || 0;
   document.getElementById('modalReorder').value = item.reorderLevel || 20;
 
+  medicineFormAtOpen = readMedicineForm();
   document.getElementById('medicineModal').classList.add('active');
 };
 
@@ -1373,9 +1374,11 @@ window.closeMedicineModal = function() {
   document.getElementById('medicineModal').classList.remove('active');
 };
 
-window.handleSaveDetailedMedicine = function(e) {
-  e.preventDefault();
-  const id = document.getElementById('modalMedId').value;
+// What the edit form showed when it was opened. Only fields the user changes from this are
+// saved, so stock or prices updated by other PCs while the form is open are not undone.
+let medicineFormAtOpen = {};
+
+function readMedicineForm() {
   const netInput = document.getElementById('modalNetPrice');
   const qtyBoxInput = document.getElementById('modalQtyPerBox');
   const congUnitInput = document.getElementById('modalCongUnitPrice');
@@ -1391,7 +1394,7 @@ window.handleSaveDetailedMedicine = function(e) {
   const expVal = document.getElementById('modalExpiryDate').value.trim();
   const qtyVal = Number(document.getElementById('modalQty').value) || 0;
 
-  const data = {
+  return {
     brandName: document.getElementById('modalBrandName').value.trim(),
     genericName: document.getElementById('modalGenericName').value.trim(),
     dosage: document.getElementById('modalDosage').value.trim(),
@@ -1422,9 +1425,19 @@ window.handleSaveDetailedMedicine = function(e) {
     currentStock: qtyVal,
     reorderLevel: Number(document.getElementById('modalReorder').value) || 20
   };
+}
+
+window.handleSaveDetailedMedicine = function(e) {
+  e.preventDefault();
+  const id = document.getElementById('modalMedId').value;
+  const data = readMedicineForm();
 
   if (id) {
-    window.pharmacyStore.updateItem(id, data);
+    const changed = {};
+    Object.keys(data).forEach(k => { if (data[k] !== medicineFormAtOpen[k]) changed[k] = data[k]; });
+    if (Object.keys(changed).length && !window.pharmacyStore.updateItem(id, changed, medicineFormAtOpen)) {
+      alert('This medicine was deleted on another PC, so your changes were not saved.');
+    }
   } else {
     data.beginningStock = data.currentStock;
     data.initialQty = data.currentStock;
@@ -2116,7 +2129,7 @@ function showImportResultDialog(result, invalidCount) {
       </div>
       <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.75rem; color: var(--text-muted); background: var(--bg-subtle); border-radius: 10px; padding: 0.55rem 0.75rem; margin-bottom: 1.25rem;">
         <i data-lucide="shield-check" style="width: 14px; height: 14px; color: #10b981;"></i>
-        A safety backup was created before importing.
+        ${result.backedUp ? 'A safety backup was created before importing.' : 'There was no room in this browser to keep a backup copy.'}
       </div>
       <button id="importResultDoneBtn" class="btn-primary" style="width: 100%; justify-content: center; padding: 0.8rem; font-size: 0.95rem; font-weight: 700; border-radius: 12px;">Done</button>
     </div>`;

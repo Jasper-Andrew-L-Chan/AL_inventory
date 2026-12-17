@@ -38,7 +38,9 @@ async function alApi(path, { method = 'GET', body, auth = true } = {}) {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      // A stalled connection must fail, or this PC would silently stop syncing
+      signal: AbortSignal.timeout(45000)
     });
   } catch (e) {
     const err = new Error('Cannot reach the server. Please check your internet connection.');
@@ -47,7 +49,15 @@ async function alApi(path, { method = 'GET', body, auth = true } = {}) {
   }
 
   let data = null;
-  try { data = await res.json(); } catch (e) { /* non-JSON response */ }
+  try {
+    data = await res.json();
+  } catch (e) {
+    if (res.ok) { // the reply was cut off: never treat it as an answer
+      const err = new Error('The connection was interrupted. Retrying.');
+      err.network = true;
+      throw err;
+    }
+  }
 
   if (!res.ok) {
     const err = new Error((data && data.error) || ('Server error (' + res.status + ')'));

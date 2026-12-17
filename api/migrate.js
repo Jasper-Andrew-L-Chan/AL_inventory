@@ -5,7 +5,8 @@ const L = require('./_lib');
  * POST /api/migrate  (Owner / Administrator only)
  * One-time import of the old per-PC database (data/pharmacy_db.json from the
  * pharmacy PC) into the central database. Safe to re-run: records are matched
- * by id, so nothing is duplicated and existing stock levels are never reset.
+ * by id, so nothing is duplicated, and medicines already in the central database
+ * keep their current details, prices and stock. Only replaceItems overwrites them.
  */
 const arr = v => (Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []));
 
@@ -26,9 +27,15 @@ module.exports = L.handler(async (req, res) => {
     return L.send(res, 403, { error: 'Only an Owner or Administrator can import data.' });
   }
 
+  if (body.replaceItems === true && !L.isAdminUser(me)) {
+    return L.send(res, 403, { error: 'Only an Owner or Administrator can replace the inventory.' });
+  }
+
+  // Automatic seeding comes from pages left open since an old version. Once the database
+  // has been set up, their built-in list is out of date and must never be written again.
   if (seedVersion && !body.forceSeed) {
     const curSeedVer = await L.rcmd('HGET', L.K.meta, 'seedVer');
-    if (curSeedVer === seedVersion) {
+    if (curSeedVer) {
       return L.send(res, 200, { ok: true, alreadySeeded: true, seedVer: curSeedVer });
     }
   }
@@ -61,13 +68,13 @@ module.exports = L.handler(async (req, res) => {
       await L.rpipeline([itemArgs, stockArgs]);
     }
   } else {
-    // Items (+ stock; existing server stock is never overwritten)
+    // Items (+ stock); anything already on the server is never overwritten
     const itemCmds = [];
     items.forEach((it, idx) => {
       const withOrd = { ...it };
       if (!withOrd._ord) withOrd._ord = items.length - idx;
       const { rest, stock } = L.splitItem(withOrd);
-      itemCmds.push(['HSET', L.K.items, rest.id, JSON.stringify(rest)]);
+      itemCmds.push(['HSETNX', L.K.items, rest.id, JSON.stringify(rest)]);
       L.stockCmds(rest.id, stock, 'init').forEach(c => itemCmds.push(c));
     });
     await runChunks(itemCmds);
@@ -123,7 +130,7 @@ module.exports = L.handler(async (req, res) => {
   if (seedVersion) {
     metaCmds.push(['HSET', L.K.meta, 'seedVer', seedVersion]);
   }
-  metaCmds.push(L.bumpCmd());
+  metaCmds.push(L.touchCmd('*'));
   await L.rpipeline(metaCmds);
 
   L.send(res, 200, { ok: true, summary, seedVer: seedVersion || undefined });

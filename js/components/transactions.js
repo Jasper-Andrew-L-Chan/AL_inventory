@@ -143,6 +143,11 @@ function createEmptyMedRow() {
     id: 'row-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
     selectedMedId: '',       // original inventory item selected (or 'custom'/'')
     customMedName: '',       // if customer entered a name not in inventory
+    searchText: '',          // text typed in the medicine box that is not matched to a medicine yet
+    subSearchText: '',       // same, for the substitute box
+    selectedLabel: '',       // name of the selected medicine as last shown
+    manualPrices: {},        // prices typed by the user: never replaced by the inventory price
+    keepPrices: false,       // saved transaction being edited: keep the prices it was sold at
     actualInventoryId: '',   // actual inventory item supplied (could be substitute)
     isSubstitute: false,
     qty: 1,
@@ -176,42 +181,22 @@ function renderTransactionsView(container) {
     return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
   });
 
-  const inventoryIdSet = new Set(inventoryItems.map(i => i.id));
-
-  // Ensure active form rows reflect current inventory status (e.g. if an item was deleted or updated)
-  currentTxnForm.items.forEach(row => {
-    if (row.selectedMedId && row.selectedMedId !== '__CUSTOM__') {
-      if (!inventoryIdSet.has(row.selectedMedId)) {
-        // Item was deleted from inventory: reset selection
-        row.selectedMedId = '';
-        row.actualInventoryId = '';
-        row.unitPrice = 0;
-        row.congUnitPrice = 0;
-        row.sellingPrice = 0;
-        row.congPrice = 0;
-        row.totalSellingPrice = 0;
-      } else {
-        // Item exists in inventory: keep unit, Cong's Unit, and cong price aligned unless custom edited
-        const curItem = inventoryItems.find(i => i.id === row.selectedMedId);
-        if (curItem && !row.isSubstitute) {
-          const curUnit = Number(curItem.costPrice || curItem.unitPrice || 0);
-          const curCongUnit = Number(curItem.congUnitPrice || 0);
-          const curCong = Number(curItem.congPrice !== undefined && curItem.congPrice !== null ? curItem.congPrice : (curUnit > 0 ? curUnit * 2.4 : 0));
-          const curSell = Number(curItem.sellingPrice !== undefined && curItem.sellingPrice !== null ? curItem.sellingPrice : (curUnit > 0 ? curUnit * 1.2 : 0));
-          if (!row.unitPrice) row.unitPrice = curUnit;
-          if (row.congUnitPrice === undefined || row.congUnitPrice === null || row.congUnitPrice === 0) row.congUnitPrice = curCongUnit;
-          if (row.congPrice === undefined || row.congPrice === null || row.congPrice === 0) row.congPrice = curCong;
-          if (!row.sellingPrice) row.sellingPrice = curSell;
-          const mainPrice = Number(row.congPrice) || 0;
-          row.totalSellingPrice = (Number(row.qty) || 1) * mainPrice;
-        }
+  // Keep the form in step with the inventory. If the list is empty it is still loading: leave the form alone.
+  if (inventoryItems.length > 0) {
+    const inventoryById = new Map(inventoryItems.map(i => [i.id, i]));
+    currentTxnForm.items.forEach(row => {
+      if (row.selectedMedId && row.selectedMedId !== '__CUSTOM__' && !inventoryById.has(row.selectedMedId)) {
+        // Deleted from inventory: keep its name on screen so the user sees which one to replace
+        row.searchText = row.searchText || row.selectedLabel;
+        clearRowMedicine(row);
       }
-    }
-    if (row.actualInventoryId && !inventoryIdSet.has(row.actualInventoryId)) {
-      row.actualInventoryId = '';
-    }
-  });
-
+      if (row.actualInventoryId && !inventoryById.has(row.actualInventoryId)) {
+        row.actualInventoryId = '';
+      }
+      const priced = inventoryById.get(row.actualInventoryId || row.selectedMedId);
+      if (priced && !row.keepPrices) applyInventoryPrices(row, priced);
+    });
+  }
   const filteredTxns = allTxns.filter(t => {
     if (t.weekDay) return false; // colored orders live in the Weekly Delivered card
     if (txnSearchFilters.date) {
@@ -257,7 +242,7 @@ function renderTransactionsView(container) {
   // Newest encoded first (the moment it was entered, not the receive date). Records without one keep their order.
   const encodedAt = t => {
     const ok = n => (Number(n) > 1e12 ? Number(n) : 0);
-    const m = typeof t.id === 'string' ? /^txn-(d+)/.exec(t.id) : null;
+    const m = typeof t.id === 'string' ? /^txn-(\d+)/.exec(t.id) : null;
     return ok(t._ord) || (m ? ok(m[1]) : 0);
   };
   filteredTxns.sort((a, b) => encodedAt(b) - encodedAt(a));
@@ -294,6 +279,7 @@ function renderTransactionsView(container) {
     tabContentHtml = renderMonthlyTabHtml(allTxns);
   }
 
+  const restoreFocus = rememberFocus(container);
   container.innerHTML = `
     <!-- Top Subtabs -->
     <div class="subtabs-bar">
@@ -307,6 +293,7 @@ function renderTransactionsView(container) {
     <!-- Dynamic Tab Content -->
     ${tabContentHtml}
   `;
+  restoreFocus();
 
   if (typeof lucide !== 'undefined') {
     lucide.createIcons();
@@ -453,7 +440,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
     const congP = Number(item.congPrice || 0);
     const sellP = Number(item.sellingPrice || 0);
     const displayPrice = congP > 0 ? `Cong: ₱${fmtMoney(congP)}` : `₱${fmtMoney(sellP)}`;
-    return `<option value="${escapeHtml(getMedicineDisplayName(item))}" data-id="${item.id}">[${item.currentStock > 0 ? item.currentStock + ' in stock' : 'OUT OF STOCK'}] ${displayPrice}</option>`;
+    return `<option value="${escapeHtml(getMedicineLabel(item))}" data-id="${item.id}">[${item.currentStock > 0 ? item.currentStock + ' in stock' : 'OUT OF STOCK'}] ${displayPrice}</option>`;
   }).join('')}
             </datalist>
             <datalist id="sharedSubstituteMedList">
@@ -461,7 +448,7 @@ function renderDetailsTabHtml(editingTxnId, currentTxnForm, allTxns, inventoryIt
     const congP = Number(item.congPrice || 0);
     const sellP = Number(item.sellingPrice || 0);
     const priceLabel = congP > 0 ? `Cong: ₱${fmtMoney(congP)}` : `₱${fmtMoney(sellP)}`;
-    return `<option value="${escapeHtml(getMedicineDisplayName(item))}" data-id="${item.id}">(${item.currentStock} in stock, ${priceLabel})</option>`;
+    return `<option value="${escapeHtml(getMedicineLabel(item))}" data-id="${item.id}">(${item.currentStock} in stock, ${priceLabel})</option>`;
   }).join('')}
             </datalist>
             <table class="med-entry-table">
@@ -976,6 +963,45 @@ function getMedicineDisplayName(item) {
   return item.name || 'Unnamed Medicine';
 }
 
+// Text that identifies one medicine in the search boxes. Records that share a name get their
+// expiry and Cong's Price added; otherwise picking the second one would select the first.
+let medicineLabels = { items: null, byId: new Map() };
+
+function getMedicineLabels() {
+  const items = window.pharmacyStore.getItems();
+  if (medicineLabels.items === items) return medicineLabels.byId;
+
+  const clean = s => String(s).replace(/\s+/g, ' ').trim();
+  const sameName = new Map();
+  items.forEach(i => {
+    const key = clean(getMedicineDisplayName(i)).toLowerCase();
+    if (!sameName.has(key)) sameName.set(key, []);
+    sameName.get(key).push(i);
+  });
+
+  const byId = new Map();
+  sameName.forEach(group => {
+    const used = new Set();
+    group.forEach(i => {
+      let label = clean(getMedicineDisplayName(i));
+      if (group.length > 1) {
+        const expiry = String(i.expiryDate || '').replace(/^(\d{4})-(\d{2})-\d{2}$/, '$2/$1');
+        label = clean(`${label} - ${expiry ? 'Exp ' + expiry + ', ' : ''}Cong ₱${fmtMoney(i.congPrice)}`);
+        const base = label;
+        for (let n = 2; used.has(label); n++) label = `${base} #${n}`;
+        used.add(label);
+      }
+      byId.set(i.id, label);
+    });
+  });
+  medicineLabels = { items, byId };
+  return byId;
+}
+
+function getMedicineLabel(item) {
+  return getMedicineLabels().get(item.id) || getMedicineDisplayName(item);
+}
+
 // Render a single medicine row in the form
 function renderMedRowHtml(row, idx, inventoryItems) {
   // Find current selected item if from inventory
@@ -1003,13 +1029,15 @@ function renderMedRowHtml(row, idx, inventoryItems) {
               id="medSearchInput_${row.id}"
               class="form-input" 
               placeholder="🔍 Search or type medicine (e.g. Pantoprazole, Omeprazole)..."
-              value="${selectedItem ? escapeHtml(getMedicineDisplayName(selectedItem)) : (row.selectedMedId === '__CUSTOM__' ? '+ Custom / Unlisted Medicine...' : '')}"
+              value="${escapeHtml(row.searchText || (selectedItem ? getMedicineLabel(selectedItem) : (row.selectedMedId === '__CUSTOM__' ? '+ Custom / Unlisted Medicine...' : '')))}"
               style="flex: 1; padding: 0.48rem 0.65rem; font-size: 0.84rem; font-weight: 600; color: var(--text-main);" 
               oninput="onSearchPrimaryMedicineInput('${row.id}', this.value, event)"
               onchange="onSearchPrimaryMedicineInput('${row.id}', this.value, event)"
               onfocus="this.select()"
             />
           </div>
+
+          ${!row.selectedMedId && row.searchText ? unmatchedHintHtml() : ''}
 
           <!-- Custom medicine text input if selected -->
           ${row.selectedMedId === '__CUSTOM__' ? `
@@ -1084,13 +1112,14 @@ function renderMedRowHtml(row, idx, inventoryItems) {
                     id="subSearchInput_${row.id}"
                     class="form-input" 
                     placeholder="🔍 Search or type substitute medicine..."
-                    value="${actualItem ? escapeHtml(getMedicineDisplayName(actualItem)) : ''}"
+                    value="${escapeHtml(row.subSearchText || (actualItem ? getMedicineLabel(actualItem) : ''))}"
                     style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.78rem; background: var(--bg-card); border-color: #f59e0b; font-weight: 600;" 
                     oninput="onSearchActualSubstituteInput('${row.id}', this.value, event)"
                     onchange="onSearchActualSubstituteInput('${row.id}', this.value, event)"
                     onfocus="this.select()"
                   />
                 </div>
+                ${!actualItem && row.subSearchText ? unmatchedHintHtml() : ''}
                 ${actualItem ? `
                   <div style="font-size: 0.7rem; color: #047857; margin-top: 3px; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">
                     <i data-lucide="check" style="width: 12px; height: 12px;"></i>
@@ -1204,6 +1233,12 @@ function renderMedRowHtml(row, idx, inventoryItems) {
   `;
 }
 
+function unmatchedHintHtml() {
+  return `<div style="font-size: 0.72rem; color: #b45309; font-weight: 600; padding: 2px;">
+    Not selected yet. Please pick the exact medicine from the list.
+  </div>`;
+}
+
 // Helper to escape HTML characters
 function escapeHtml(str) {
   if (!str) return '';
@@ -1248,27 +1283,105 @@ window.resetCustomerForm = function () {
 
 // Resolve typed text to one inventory item. When several records share the same name
 // (e.g. a branded and a generic row), prefer the one that actually has stock, so In-Out
-// always agrees with the quantity shown in Inventory.
+// always agrees with the quantity shown in Inventory. If they also differ in price,
+// nothing is picked: the user has to choose, because a guess could charge the wrong price.
 function resolveMedicineFromText(rawVal, items) {
-  const norm = v => String(v || '').trim().replace(/[ ]+/g, ' ').toLowerCase();
+  const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const lower = norm(rawVal);
   if (!lower) return null;
-  const pick = list => list.length
-    ? list.slice().sort((x, y) => (Number(y.currentStock) > 0) - (Number(x.currentStock) > 0))[0]
-    : null;
 
-  let found = pick(items.filter(i => norm(getMedicineDisplayName(i)) === lower));
-  if (!found) {
-    found = pick(items.filter(i => norm(i.name) === lower || norm(i.brandName) === lower || norm(i.genericName) === lower));
+  const exact = items.find(i => norm(getMedicineLabel(i)) === lower);
+  if (exact) return exact;
+
+  const pick = list => {
+    const inStock = list.filter(i => Number(i.currentStock) > 0);
+    const choices = inStock.length ? inStock : list;
+    return new Set(choices.map(i => Number(i.congPrice) || 0)).size === 1 ? choices[0] : null;
+  };
+
+  const sameName = items.filter(i => norm(getMedicineDisplayName(i)) === lower);
+  if (sameName.length) return pick(sameName);
+  const samePart = items.filter(i => norm(i.name) === lower || norm(i.brandName) === lower || norm(i.genericName) === lower);
+  if (samePart.length) {
+    // "Amlodipine" alone can mean several strengths or brands: accept it only if it is one medicine
+    return new Set(samePart.map(i => norm(getMedicineDisplayName(i)))).size === 1 ? pick(samePart) : null;
   }
-  if (!found && lower.length >= 3) {
+  if (lower.length >= 3) {
     const matched = items.filter(i =>
       [getMedicineDisplayName(i), i.genericName, i.brandName, i.name].some(f => norm(f).includes(lower)));
-    if (matched.length === 1) found = matched[0];
+    if (matched.length === 1) return matched[0];
   }
-  return found;
+  return null;
 }
 
+/** Copy the medicine's prices from Inventory, except those the user typed on this row. */
+function applyInventoryPrices(row, item) {
+  const unitCost = Number(item.costPrice || item.unitPrice || 0);
+  const manual = row.manualPrices || {};
+
+  // Selling price: if item has a valid selling price different from unit cost, use it; otherwise unitCost * 1.2
+  let sellP = Number(item.sellingPrice || 0);
+  if (unitCost > 0 && (sellP === 0 || Math.abs(sellP - unitCost) < 0.001)) {
+    sellP = parseFloat((unitCost * 1.2).toFixed(4));
+  }
+  // Cong's price: always the one saved in Inventory. Only a medicine without one gets unitCost * 2.4
+  const congP = Number(item.congPrice) > 0 ? Number(item.congPrice) : parseFloat((unitCost * 2.4).toFixed(4));
+
+  if (!manual.unitPrice) row.unitPrice = unitCost;
+  if (!manual.congUnitPrice) row.congUnitPrice = Number(item.congUnitPrice || 0);
+  if (!manual.congPrice) row.congPrice = congP;
+  if (!manual.sellingPrice) row.sellingPrice = sellP;
+  row.totalUnit = Number(row.qty) || 1;
+  row.totalSellingPrice = row.totalUnit * (Number(row.congPrice) || 0);
+}
+
+function clearRowMedicine(row) {
+  Object.assign(row, {
+    selectedMedId: '', actualInventoryId: '', isSubstitute: false, selectedLabel: '', subSearchText: '',
+    manualPrices: {}, keepPrices: false,
+    unitPrice: 0, congUnitPrice: 0, congPrice: 0, sellingPrice: 0, totalSellingPrice: 0
+  });
+}
+
+/** Note the focused field so a re-render can put the cursor back where it was. */
+function rememberFocus(container) {
+  const el = document.activeElement;
+  if (!el || !el.id || !container.contains(el)) return () => {};
+  const { id, selectionStart, selectionEnd } = el;
+  return () => {
+    const next = document.getElementById(id);
+    if (!next || next === document.activeElement) return;
+    next.focus({ preventScroll: true });
+    if (typeof selectionStart === 'number') next.setSelectionRange(selectionStart, selectionEnd);
+  };
+}
+
+// Leaving the medicine box re-renders the form. Doing that in the middle of a mouse click would
+// remove the button being clicked, so wait until the click is finished.
+let txnPointerDown = false;
+let txnRenderPending = false;
+
+function renderTxnFormSoon() {
+  txnRenderPending = true;
+  setTimeout(() => {
+    if (!txnRenderPending) return;
+    if (txnPointerDown) {
+      // Normally pointerup calls back; the timer covers a release the browser never reported
+      setTimeout(() => { txnPointerDown = false; if (txnRenderPending) renderTxnFormSoon(); }, 1000);
+      return;
+    }
+    txnRenderPending = false;
+    if (window.appRouter && window.appRouter.currentView === 'transactions') {
+      renderTransactionsView(document.getElementById('main-content'));
+    }
+  }, 0);
+}
+
+document.addEventListener('pointerdown', () => { txnPointerDown = true; }, true);
+['pointerup', 'pointercancel'].forEach(type => document.addEventListener(type, () => {
+  txnPointerDown = false;
+  if (txnRenderPending) renderTxnFormSoon();
+}, true));
 // Typing must never re-render the form (that destroys the focused input). Only a datalist
 // pick (no keystroke inputType), Enter or leaving the field (change event) commits a choice.
 function isKeystrokeInput(ev) {
@@ -1276,111 +1389,84 @@ function isKeystrokeInput(ev) {
 }
 
 window.onSearchPrimaryMedicineInput = function (rowId, inputVal, ev) {
-  if (isKeystrokeInput(ev)) return;
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
+  row.searchText = inputVal || '';
+  if (!isKeystrokeInput(ev)) commitPrimaryMedicine(row);
+};
 
-  const rawVal = (inputVal || '').trim();
+/** Turn the text in the medicine box into a selection. Text that matches nothing stays visible. */
+function commitPrimaryMedicine(row) {
+  const rawVal = row.searchText.trim();
   if (!rawVal) {
-    if (row.selectedMedId) window.onSelectPrimaryMedicine(rowId, '');
+    row.searchText = '';
+    if (row.selectedMedId) window.onSelectPrimaryMedicine(row.id, '');
     return;
   }
 
   if (rawVal.toLowerCase().includes('+ custom') || rawVal.toLowerCase() === '__custom__') {
-    if (row.selectedMedId !== '__CUSTOM__') window.onSelectPrimaryMedicine(rowId, '__CUSTOM__');
+    row.searchText = '';
+    if (row.selectedMedId !== '__CUSTOM__') window.onSelectPrimaryMedicine(row.id, '__CUSTOM__');
     return;
   }
 
   const found = resolveMedicineFromText(rawVal, window.pharmacyStore.getItems());
   if (found && found.id !== row.selectedMedId) {
-    window.onSelectPrimaryMedicine(rowId, found.id);
+    window.onSelectPrimaryMedicine(row.id, found.id);
+    return;
   }
-};
+  if (found) row.searchText = '';
+  else clearRowMedicine(row); // the box no longer shows the medicine that was selected
+  renderTxnFormSoon();
+}
 
 window.onSearchActualSubstituteInput = function (rowId, inputVal, ev) {
-  if (isKeystrokeInput(ev)) return;
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
+  row.subSearchText = inputVal || '';
+  if (!isKeystrokeInput(ev)) commitSubstitute(row);
+};
 
-  const rawVal = (inputVal || '').trim();
+function commitSubstitute(row) {
+  const rawVal = row.subSearchText.trim();
   if (!rawVal) {
-    if (row.actualInventoryId) window.onSelectActualSubstitute(rowId, '');
+    row.subSearchText = '';
+    if (row.actualInventoryId) window.onSelectActualSubstitute(row.id, '');
     return;
   }
 
   const items = window.pharmacyStore.getItems().filter(item => item.id !== row.selectedMedId);
   const found = resolveMedicineFromText(rawVal, items);
   if (found && found.id !== row.actualInventoryId) {
-    window.onSelectActualSubstitute(rowId, found.id);
+    window.onSelectActualSubstitute(row.id, found.id);
+    return;
   }
-};
+  if (found) row.subSearchText = '';
+  else row.actualInventoryId = '';
+  renderTxnFormSoon();
+}
 
 window.onSelectPrimaryMedicine = function (rowId, selectedId) {
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
 
+  const found = window.pharmacyStore.getItems().find(i => i.id === selectedId);
+  clearRowMedicine(row);
+  row.searchText = '';
   row.selectedMedId = selectedId;
-  const items = window.pharmacyStore.getItems();
-  const found = items.find(i => i.id === selectedId);
 
   if (found) {
     row.customMedName = '';
-    const stock = Number(found.currentStock || 0);
-    const unitCost = Number(found.costPrice || found.unitPrice || 0);
-    const congUnitP = Number(found.congUnitPrice || 0);
-
-    // Selling price: if item has a valid selling price different from unit cost, use it; otherwise unitCost * 1.2
-    let sellP = Number(found.sellingPrice || 0);
-    if (unitCost > 0 && (sellP === 0 || Math.abs(sellP - unitCost) < 0.001)) {
-      sellP = parseFloat((unitCost * 1.2).toFixed(4));
-    }
-
-    // Cong's price: if item has a valid cong price different from unit cost, use it; otherwise unitCost * 2.4
-    let congP = Number(found.congPrice || 0);
-    if (unitCost > 0 && (congP === 0 || Math.abs(congP - unitCost) < 0.001)) {
-      congP = parseFloat((unitCost * 2.4).toFixed(4));
-    }
-
+    row.selectedLabel = getMedicineLabel(found);
     // If stock is 0, prompt substitute automatically
-    if (stock <= 0) {
-      row.isSubstitute = true;
-      row.actualInventoryId = '';
-      row.unitPrice = unitCost;
-      row.congUnitPrice = congUnitP;
-      row.congPrice = congP;
-      row.sellingPrice = sellP;
-    } else {
-      row.isSubstitute = false;
-      row.actualInventoryId = found.id;
-      row.unitPrice = unitCost;
-      row.congUnitPrice = congUnitP;
-      row.congPrice = congP;
-      row.sellingPrice = sellP;
-    }
+    row.isSubstitute = Number(found.currentStock || 0) <= 0;
+    row.actualInventoryId = row.isSubstitute ? '' : found.id;
+    applyInventoryPrices(row, found);
   } else if (selectedId === '__CUSTOM__') {
     row.isSubstitute = true;
-    row.actualInventoryId = '';
-    row.unitPrice = 0;
-    row.congUnitPrice = 0;
-    row.congPrice = 0;
-    row.sellingPrice = 0;
-  } else {
-    row.actualInventoryId = '';
-    row.isSubstitute = false;
-    row.unitPrice = 0;
-    row.congUnitPrice = 0;
-    row.congPrice = 0;
-    row.sellingPrice = 0;
   }
-
-  // Recalculate totals based on Cong's Price (Main Price)
-  row.totalUnit = Number(row.qty) || 1;
-  const mainPrice = Number(row.congPrice) || 0;
-  row.totalSellingPrice = row.totalUnit * mainPrice;
-
-  renderTransactionsView(document.getElementById('main-content'));
+  renderTxnFormSoon();
 };
-
 window.toggleSubstituteMode = function (rowId) {
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
@@ -1389,60 +1475,29 @@ window.toggleSubstituteMode = function (rowId) {
     const items = window.pharmacyStore.getItems();
     const orig = items.find(i => i.id === row.selectedMedId);
     if (orig) {
-      const unitCost = Number(orig.costPrice || orig.unitPrice || 0);
-      let sellP = Number(orig.sellingPrice || 0);
-      if (unitCost > 0 && (sellP === 0 || Math.abs(sellP - unitCost) < 0.001)) {
-        sellP = parseFloat((unitCost * 1.2).toFixed(4));
-      }
-      let congP = Number(orig.congPrice || 0);
-      if (unitCost > 0 && (congP === 0 || Math.abs(congP - unitCost) < 0.001)) {
-        congP = parseFloat((unitCost * 2.4).toFixed(4));
-      }
-
       row.actualInventoryId = orig.id;
-      row.unitPrice = unitCost;
-      row.congUnitPrice = Number(orig.congUnitPrice || 0);
-      row.congPrice = congP;
-      row.sellingPrice = sellP;
-      const mainPrice = Number(row.congPrice) || 0;
-      row.totalSellingPrice = row.totalUnit * mainPrice;
+      row.subSearchText = '';
+      row.manualPrices = {};
+      row.keepPrices = false;
+      applyInventoryPrices(row, orig);
     }
-  }
-  renderTransactionsView(document.getElementById('main-content'));
+  }  renderTransactionsView(document.getElementById('main-content'));
 };
 
 window.onSelectActualSubstitute = function (rowId, actualInvId) {
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
 
+  row.subSearchText = '';
   row.actualInventoryId = actualInvId;
-  const items = window.pharmacyStore.getItems();
-  const subItem = items.find(i => i.id === actualInvId);
-
+  const subItem = window.pharmacyStore.getItems().find(i => i.id === actualInvId);
   if (subItem) {
-    const unitCost = Number(subItem.costPrice || subItem.unitPrice || 0);
-    let sellP = Number(subItem.sellingPrice || 0);
-    if (unitCost > 0 && (sellP === 0 || Math.abs(sellP - unitCost) < 0.001)) {
-      sellP = parseFloat((unitCost * 1.2).toFixed(4));
-    }
-    let congP = Number(subItem.congPrice || 0);
-    if (unitCost > 0 && (congP === 0 || Math.abs(congP - unitCost) < 0.001)) {
-      congP = parseFloat((unitCost * 2.4).toFixed(4));
-    }
-
-    row.unitPrice = unitCost;
-    row.congUnitPrice = Number(subItem.congUnitPrice || 0);
-    row.congPrice = congP;
-    row.sellingPrice = sellP;
+    row.manualPrices = {};
+    row.keepPrices = false;
+    applyInventoryPrices(row, subItem);
   }
-
-  row.totalUnit = Number(row.qty) || 1;
-  const mainPrice = Number(row.congPrice) || 0;
-  row.totalSellingPrice = row.totalUnit * mainPrice;
-
-  renderTransactionsView(document.getElementById('main-content'));
+  renderTxnFormSoon();
 };
-
 window.updateMedRowField = function (rowId, field, val) {
   const row = currentTxnForm.items.find(r => r.id === rowId);
   if (!row) return;
@@ -1455,17 +1510,26 @@ window.updateMedRowField = function (rowId, field, val) {
   } else if (field === 'unitPrice') {
     const newUnit = Number(val) || 0;
     row.unitPrice = newUnit;
-    // When Unit Price changes, update Selling Price (x1.2) and Cong's Price (x2.4)
+    row.manualPrices.unitPrice = true;
+    // When Unit Price changes, update Selling Price (x1.2). Cong's Price (x2.4) is only
+    // worked out for medicines that have no Cong's Price in Inventory and none typed here.
     if (newUnit > 0) {
       row.sellingPrice = parseFloat((newUnit * 1.2).toFixed(4));
-      row.congPrice = parseFloat((newUnit * 2.4).toFixed(4));
-      const congInput = document.getElementById(`row-congPrice-${row.id}`);
-      if (congInput) congInput.value = row.congPrice;
+      row.manualPrices.sellingPrice = true;
+      const inv = window.pharmacyStore.getItemById(row.actualInventoryId || row.selectedMedId);
+      if (!row.keepPrices && row.manualPrices.congPrice !== true && !(inv && Number(inv.congPrice) > 0)) {
+        row.congPrice = parseFloat((newUnit * 2.4).toFixed(4));
+        row.manualPrices.congPrice = 'calculated';
+        const congInput = document.getElementById(`row-congPrice-${row.id}`);
+        if (congInput) congInput.value = row.congPrice;
+      }
     }
   } else if (field === 'congUnitPrice') {
     row.congUnitPrice = Number(val) || 0;
+    row.manualPrices.congUnitPrice = true;
   } else if (field === 'congPrice') {
     row.congPrice = Number(val) || 0;
+    row.manualPrices.congPrice = true;
   } else if (field === 'sellingPrice') {
     row.sellingPrice = Number(val) || 0;
   } else {
@@ -1535,6 +1599,7 @@ window.handleStartEditTxn = function (txnId) {
   // Populate form with existing transaction data
   currentTxnForm = {
     receiptNo: fmtReceipt(txn.receiptNo),
+    receiptAtOpen: fmtReceipt(txn.receiptNo),
     customerName: txn.customerName || '',
     budget: txn.budget > 0 ? txn.budget : '',
     barangay: txn.barangay || '',
@@ -1570,7 +1635,9 @@ window.handleStartEditTxn = function (txnId) {
       const rowSellingPrice = Number(item.sellingPrice || item.price || 0);
 
       return {
-        id: 'row-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+        ...createEmptyMedRow(),
+        keepPrices: true,
+        selectedLabel: requested || actualSupplied || '',
         selectedMedId: selectedMedId,
         customMedName: customMedName,
         actualInventoryId: actualInv ? actualInv.id : (item.actualInventoryId || item.id || ''),
@@ -1632,6 +1699,18 @@ window.saveCustomerTransaction = function () {
   for (let idx = 0; idx < currentTxnForm.items.length; idx++) {
     const row = currentTxnForm.items[idx];
     const rowNum = idx + 1;
+
+    // Text still in a search box must become a selection first, or the wrong medicine could be saved
+    if (row.searchText) commitPrimaryMedicine(row);
+    if (row.subSearchText) commitSubstitute(row);
+    if (row.searchText || row.subSearchText) {
+      showNoticeDialog({
+        title: 'Medicine Not Selected',
+        message: `Line ${rowNum}: "${escapeHtml(row.searchText || row.subSearchText)}" does not match one medicine. Please pick the exact medicine from the list.`,
+        iconType: 'warning'
+      });
+      return;
+    }
 
     // Determine requested name
     let requestedName = '';
@@ -1740,8 +1819,10 @@ window.saveCustomerTransaction = function () {
   const currentEncoderName = currentSession ? (currentSession.fullName || currentSession.username) : 'Staff Pharmacist';
   const currentEncoderLicense = currentSession ? (currentSession.prcLicense || '') : '';
 
+  const typedReceipt = String(currentTxnForm.receiptNo || '').trim();
   const txnPayload = {
-    receiptNo: currentTxnForm.receiptNo && currentTxnForm.receiptNo.trim() ? currentTxnForm.receiptNo.trim() : undefined,
+    // Not typed, or not changed while editing: the saved number stays
+    receiptNo: typedReceipt && !(editingTxn && typedReceipt === currentTxnForm.receiptAtOpen) ? typedReceipt : undefined,
     customerName: currentTxnForm.customerName.trim(),
     budget: Number(currentTxnForm.budget) || 0,
     barangay: (currentTxnForm.barangay || '').trim(),
@@ -1764,8 +1845,9 @@ window.saveCustomerTransaction = function () {
 
     showCustomTxnModal({
       title: 'Transaction Updated Successfully',
+      txnId: targetId,
       receiptNo: fmtReceipt(receiptName),
-      message: `Transaction <strong>${receiptName}</strong> has been updated. Original medicines have been returned to inventory, and new items or substitutes have been deducted.`,
+      message: `Transaction <strong class="txn-receipt-no">${escapeHtml(fmtReceipt(receiptName))}</strong> has been updated. Original medicines have been returned to inventory, and new items or substitutes have been deducted.`,
       iconType: 'success',
       onKeepEditing: () => {
         // Keep in edit mode so user can continue modifying or checking details
@@ -1782,8 +1864,9 @@ window.saveCustomerTransaction = function () {
     const newTxn = window.pharmacyStore.addTransaction(txnPayload);
     showCustomTxnModal({
       title: 'Transaction Completed',
+      txnId: newTxn.id,
       receiptNo: newTxn.receiptNo,
-      message: `Transaction <strong>${escapeHtml(fmtReceipt(newTxn.receiptNo))}</strong> has been successfully recorded. <strong>${transactionItems.length}</strong> medicine item(s) have been deducted from inventory.`,
+      message: `Transaction <strong class="txn-receipt-no">${escapeHtml(fmtReceipt(newTxn.receiptNo))}</strong> has been successfully recorded. <strong>${transactionItems.length}</strong> medicine item(s) have been deducted from inventory.`,
       iconType: 'success',
       onKeepEditing: () => {
         // Open the newly created transaction directly in Edit/Restock mode
@@ -1797,19 +1880,33 @@ window.saveCustomerTransaction = function () {
   }
 };
 
+// Another PC took the suggested receipt number first, so the server gave this sale the next one:
+// show that number in the open dialog or edit form, where staff may be copying it from.
+window.addEventListener('pharmacy:receipt-changed', ({ detail }) => {
+  const shown = fmtReceipt(detail.receiptNo);
+  const modal = document.getElementById('customTxnModal');
+  if (modal && modal.dataset.txnId === detail.txnId) {
+    modal.querySelectorAll('.txn-receipt-no').forEach(el => { el.textContent = shown; });
+  }
+  if (editingTxnId === detail.txnId && currentTxnForm.receiptNo === currentTxnForm.receiptAtOpen) {
+    currentTxnForm.receiptNo = currentTxnForm.receiptAtOpen = shown;
+  }
+});
+
 /**
  * Modern Custom Modal Dialog for Transaction Success
  * Offers options to either:
  * - "Keep Editing / Modify Details" (stays on the form)
  * - "Done / View Logs" (switches to IN - OUT LOGS)
  */
-function showCustomTxnModal({ title, receiptNo, message, iconType = 'success', onKeepEditing, onDone }) {
+function showCustomTxnModal({ title, txnId, receiptNo, message, iconType = 'success', onKeepEditing, onDone }) {
   // Remove any existing modal first
   const existing = document.getElementById('customTxnModal');
   if (existing) existing.remove();
 
   const backdrop = document.createElement('div');
   backdrop.id = 'customTxnModal';
+  backdrop.dataset.txnId = txnId || '';
   backdrop.className = 'custom-modal-backdrop';
 
   backdrop.innerHTML = `
@@ -1823,7 +1920,7 @@ function showCustomTxnModal({ title, receiptNo, message, iconType = 'success', o
             ${title}
           </h3>
           <span style="display: inline-block; margin-top: 0.25rem; font-size: 0.76rem; font-weight: 700; color: var(--primary); background: var(--primary-light); padding: 2px 8px; border-radius: 4px; border: 1px solid var(--primary-border);">
-            Receipt: ${fmtReceipt(receiptNo)}
+            Receipt: <span class="txn-receipt-no">${escapeHtml(fmtReceipt(receiptNo))}</span>
           </span>
         </div>
         <button type="button" id="closeCustomModalX" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.15s ease;" onmouseover="this.style.background='var(--bg-muted)';" onmouseout="this.style.background='transparent';">
@@ -2082,7 +2179,7 @@ function getInsulinOptions(current) {
 window.handleTxnInsulinChange = function (txnId, select) {
   let name = select.value;
   if (name === '__add__') {
-    name = (window.prompt('Type the insulin type:') || '').trim().replace(/s+/g, ' ');
+    name = (window.prompt('Type the insulin type:') || '').trim().replace(/\s+/g, ' ');
     if (!name) { rerenderLogsKeepScroll(); return; }
     const existing = getInsulinOptions('').find(n => n.toLowerCase() === name.toLowerCase());
     if (existing) {

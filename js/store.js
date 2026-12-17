@@ -11,7 +11,7 @@ window.fmtMoney = function (n) {
  *   - every change is applied locally right away AND queued as a small operation
  *     (the "outbox") that is sent to the central database (/api/mutate)
  *   - every few seconds the store checks the central version (/api/sync) and
- *     replaces the cache with the shared data when another PC changed something
+ *     downloads only the records that other PCs changed since the last check
  * If the connection drops, changes stay in the outbox and upload when it returns.
  */
 
@@ -111,8 +111,48 @@ function readExpiryDate(item) {
   return readExpiryText(text) || item.expiryDate;
 }
 
+const PRICE_FIELDS = ['unitPrice', 'netPrice', 'sellingPrice', 'congUnitPrice', 'congPrice'];
+const STOCK_FIELDS = ['beginningStock', 'addedStock', 'deductedStock', 'currentStock'];
+const BACKUP_PREFIX = 'al_pharmacy_items_backup_';
+const OP_PREFIX = 'al_op_';
+
+/** The fields of `after` that differ from `before`. */
+function changedFields(before, after) {
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])));
+}
+
+/**
+ * What the user did to the cash drawer, rather than the whole drawer, so cash entries made on
+ * two PCs at the same time are both kept. Applied by changeDrawer in api/mutate.js.
+ */
+function drawerChange(before, after) {
+  const list = v => (Array.isArray(v) ? v : []);
+  const set = changedFields(before, after);
+  delete set.adjustments;
+  delete set.excludedTxnIds;
+  if (set.resetAt !== undefined) return { reset: true, set };
+
+  const oldAdj = list(before.adjustments), newAdj = list(after.adjustments);
+  const add = newAdj.filter(a => !oldAdj.some(b => b.id === a.id));
+  const removed = oldAdj.filter(a => !newAdj.some(b => b.id === a.id));
+  const change = {
+    set, add,
+    remove: removed.map(a => a.id),
+    exclude: list(after.excludedTxnIds).filter(id => !list(before.excludedTxnIds).includes(id))
+  };
+  if (set.openingFloat !== undefined && [...add, ...removed].some(a => a.type === 'in')) {
+    change.floatDelta = Number(after.openingFloat || 0) - Number(before.openingFloat || 0);
+    delete set.openingFloat;
+  }
+  return change;
+}
+
 class PharmacyStore {
   constructor() {
+    this._data = {};            // this page's working copy of the shared data
+    this._unsaved = new Set();  // parts of it not yet copied to browser storage
+    this._persistTimer = null;
+    this._unstoredOps = [];     // waiting changes that did not fit in browser storage
     this.serverVersion = -1;
     this.isSyncing = false;
     this.isFlushing = false;
@@ -121,7 +161,8 @@ class PharmacyStore {
     this._txnsCache = null;
     this.pollTimer = null;
     this.flushTimer = null;
-    this.POLL_MS = 2500;        // other PCs' changes appear within ~2.5 seconds (near real-time)
+    this.lastUsed = Date.now(); // last click or key press (see pollDelay)
+    this.failures = 0;          // failed connections in a row
     this.status = { state: 'idle', message: '', at: null };
     this.init();
     this.outbox = this.loadOutbox();
@@ -133,7 +174,7 @@ class PharmacyStore {
 
   init() {
     const ensure = (key, value) => {
-      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
+      if (!localStorage.getItem(key)) this.write(key, value);
     };
     const seedItems = Array.isArray(window.IMPORTED_MEDICINES_SEED) ? window.IMPORTED_MEDICINES_SEED : [];
     ensure(STORAGE_KEYS.ITEMS, seedItems);
@@ -145,8 +186,51 @@ class PharmacyStore {
     this._txnsCache = null;
   }
 
+  // The working copy lives in memory. Browser storage only keeps it for the next page load, so
+  // it is written in the background: saving thousands of medicines on every change froze slow
+  // PCs, and storage is limited to about 5 MB, where a failed save used to lose the edit.
+  read(key) {
+    if (this._data[key] === undefined) {
+      try { this._data[key] = JSON.parse(localStorage.getItem(key)); } catch (e) { this._data[key] = null; }
+    }
+    return this._data[key];
+  }
+
+  write(key, value) {
+    this._data[key] = value;
+    this._unsaved.add(key);
+    if (!this._persistTimer) this._persistTimer = setTimeout(() => this.persist(), 3000);
+  }
+
+  persist() {
+    clearTimeout(this._persistTimer);
+    this._persistTimer = null;
+    this._unsaved.forEach(key => {
+      const text = JSON.stringify(this._data[key]);
+      try {
+        try {
+          localStorage.setItem(key, text);
+        } catch (full) {
+          this.pruneBackups(0);
+          localStorage.setItem(key, text);
+        }
+      } catch (e) {
+        console.warn('[AffordaLabs Sync] Browser storage is full; ' + key + ' will be downloaded again next time:', e.message);
+      }
+    });
+    this._unsaved.clear();
+  }
+
+  /** Every Excel import stores a full copy of the inventory; only the newest ones are worth the space. */
+  pruneBackups(keep) {
+    Object.keys(localStorage).filter(k => k.startsWith(BACKUP_PREFIX)).sort().reverse().slice(keep)
+      .forEach(k => localStorage.removeItem(k));
+  }
+
   /** Forget this device's copy of the shared data (called on logout). */
   resetCache() {
+    this._data = {};
+    this._unsaved.clear();
     [STORAGE_KEYS.ITEMS, STORAGE_KEYS.TRANSACTIONS, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.STAFF, STORAGE_KEYS.DRAWER, 'al_inventory_seed_ver']
       .forEach(k => localStorage.removeItem(k));
     this.serverVersion = -1;
@@ -164,49 +248,62 @@ class PharmacyStore {
     window.addEventListener('online', () => this.syncFromServer(true));
     window.addEventListener('focus', () => this.syncFromServer());
 
-    // Another tab/window of this app on the same computer wrote to the shared local cache
-    // (e.g. Current Stock edited on the Inventory page). Drop this page's in-memory copy and
-    // re-render so the latest quantities show up without a manual refresh.
+    window.addEventListener('pagehide', () => this.persist());
+    ['pointerdown', 'keydown'].forEach(type => window.addEventListener(type, () => {
+      const wasIdle = Date.now() - this.lastUsed > 60000;
+      this.lastUsed = Date.now();
+      if (wasIdle && this.pollTimer) this.syncFromServer();
+    }, { capture: true, passive: true }));
+
+    // Another tab of this app on the same computer queued a change, or finished uploading one:
+    // in that case fetch it, so both tabs show the same quantities.
     window.addEventListener('storage', (e) => {
-      if (e.storageArea !== localStorage) return;
-      if (e.key === null) { // cache cleared (logout in the other tab)
-        this._itemsCache = null;
-        this._txnsCache = null;
-        return;
+      if (e.storageArea !== localStorage || !e.key) return;
+      if (e.key !== STORAGE_KEYS.OUTBOX && !e.key.startsWith(OP_PREFIX)) return;
+      this.outbox = this.loadOutbox();
+      if (e.newValue === null && !document.hidden) {
+        clearTimeout(this._tabSyncTimer);
+        this._tabSyncTimer = setTimeout(() => this.syncFromServer(), 200);
       }
-      if (e.key === STORAGE_KEYS.OUTBOX) {
-        if (!this.isFlushing) this.outbox = this.loadOutbox();
-        return;
-      }
-      const changed = { items: false, txns: false, settings: false, drawer: false, users: false };
-      if (e.key === STORAGE_KEYS.ITEMS) { this._itemsCache = null; changed.items = true; }
-      else if (e.key === STORAGE_KEYS.TRANSACTIONS) { this._txnsCache = null; changed.txns = true; }
-      else if (e.key === STORAGE_KEYS.SETTINGS) changed.settings = true;
-      else if (e.key === STORAGE_KEYS.DRAWER) changed.drawer = true;
-      else return;
-      window.dispatchEvent(new CustomEvent('pharmacy:remote-sync', { detail: changed }));
     });
   }
 
   /** Begin polling the central database. Resolves after the first full sync. */
   startSync() {
     this.stopSync();
-    this.pollTimer = setInterval(() => {
-      if (!document.hidden) this.syncFromServer();
-    }, this.POLL_MS);
+    const next = () => {
+      this.pollTimer = setTimeout(async () => {
+        const timer = this.pollTimer;
+        if (!document.hidden) await this.syncFromServer();
+        if (this.pollTimer === timer) next(); // not stopped or restarted meanwhile
+      }, this.pollDelay());
+    };
+    next();
     return this.syncFromServer(true);
+  }
+
+  /**
+   * Time to the next check for other PCs' changes: about 3 seconds while someone is using this
+   * PC, slower when nobody is, and slower still while the connection fails. The random part
+   * keeps many PCs from asking at the same moment.
+   */
+  pollDelay() {
+    const unused = Date.now() - this.lastUsed;
+    let ms = unused < 60000 ? 3000 : unused < 600000 ? 8000 : 20000;
+    if (this.failures) ms = Math.max(ms, Math.min(30000, 3000 * 2 ** this.failures));
+    return ms * (0.85 + Math.random() * 0.3);
   }
 
   stopSync() {
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
     this.setStatus('idle');
   }
 
   /**
-   * Pull the shared data. Skipped while this device still has changes waiting
+   * Pull what changed in the shared data (force = download all of it). Skipped while this device still has changes waiting
    * to upload, so a poll can never overwrite what the user just did.
    */
   async syncFromServer(force = false) {
@@ -219,9 +316,11 @@ class PharmacyStore {
 
     this.isSyncing = true;
     const seq = this.localSeq;
-    if (force) this.setStatus('syncing');
+    const since = force ? -1 : this.serverVersion;
+    if (since < 0) this.setStatus('syncing');
     try {
-      const data = await window.alApi('/api/sync?v=' + (force ? -1 : this.serverVersion));
+      const data = await window.alApi('/api/sync?d=1&v=' + since);
+      this.failures = 0;
       if (data.unchanged) {
         this.setStatus('ok');
         return false;
@@ -231,7 +330,7 @@ class PharmacyStore {
       const seedVer = window.IMPORTED_MEDICINES_VERSION || '';
       const seedItems = Array.isArray(window.IMPORTED_MEDICINES_SEED) ? window.IMPORTED_MEDICINES_SEED : [];
       const existingItems = Array.isArray(data.items) ? data.items : [];
-      const needsSeed = seedItems.length > 0 && (
+      const needsSeed = !data.delta && seedItems.length > 0 && (
         existingItems.length === 0 ||
         (seedVer && data.seedVer !== seedVer && existingItems.length < seedItems.length)
       );
@@ -263,11 +362,14 @@ class PharmacyStore {
       }
       // The user changed something while we were fetching: discard, the next poll fetches fresh data.
       if (seq !== this.localSeq || this.outbox.length || this.isFlushing) return false;
+      // Changes only make sense on top of the copy they were asked for (signed out meanwhile)
+      if (data.delta && this.serverVersion !== since) return false;
       this.applyServerState(data);
       this.serverVersion = data.version;
       this.setStatus('ok');
       return true;
     } catch (err) {
+      this.failures++;
       this.setStatus(err.network ? 'offline' : 'error', err.message);
       return false;
     } finally {
@@ -277,28 +379,39 @@ class PharmacyStore {
 
   applyServerState(d) {
     const changed = { items: false, txns: false, settings: false, drawer: false, users: false };
-    const put = (key, value) => {
-      const s = JSON.stringify(value);
-      if (s === localStorage.getItem(key)) return false;
-      try {
-        localStorage.setItem(key, s);
+    const putList = (key, list, removed) => {
+      if (!Array.isArray(list)) return false;
+      if (!d.delta) {
+        this.write(key, list);
         return true;
-      } catch (e) {
-        console.warn('[AffordaLabs Sync] Could not cache ' + key + ':', e.message);
-        return false;
       }
+      if (!list.length && !(removed || []).length) return false;
+      const incoming = new Map(list.map(r => [r.id, r]));
+      const gone = new Set(removed);
+      const next = (this.read(key) || []).filter(r => !gone.has(r.id)).map(r => {
+        const fresh = incoming.get(r.id);
+        incoming.delete(r.id);
+        return fresh || r;
+      });
+      if (incoming.size) {
+        next.push(...incoming.values());
+        next.sort((a, b) => (Number(b._ord) || 0) - (Number(a._ord) || 0));
+      }
+      this.write(key, next);
+      return true;
+    };
+    const put = (key, value) => {
+      if (!value || typeof value !== 'object' || JSON.stringify(value) === JSON.stringify(this.read(key))) return false;
+      this.write(key, value);
+      return true;
     };
 
-    if (Array.isArray(d.items)) {
-      changed.items = put(STORAGE_KEYS.ITEMS, d.items);
-      if (changed.items) this._itemsCache = null;
-    }
-    if (Array.isArray(d.transactions)) {
-      changed.txns = put(STORAGE_KEYS.TRANSACTIONS, d.transactions);
-      if (changed.txns) this._txnsCache = null;
-    }
-    if (d.settings && typeof d.settings === 'object') changed.settings = put(STORAGE_KEYS.SETTINGS, d.settings);
-    if (d.drawer && typeof d.drawer === 'object') changed.drawer = put(STORAGE_KEYS.DRAWER, d.drawer);
+    changed.items = putList(STORAGE_KEYS.ITEMS, d.items, d.removedItems);
+    if (changed.items) this._itemsCache = null;
+    changed.txns = putList(STORAGE_KEYS.TRANSACTIONS, d.transactions, d.removedTransactions);
+    if (changed.txns) this._txnsCache = null;
+    changed.settings = put(STORAGE_KEYS.SETTINGS, d.settings);
+    changed.drawer = put(STORAGE_KEYS.DRAWER, d.drawer);
     if (window.authStore) changed.users = window.authStore.syncUsersFromRemote(d.users, d.me);
 
     if (Object.values(changed).some(Boolean)) {
@@ -308,7 +421,17 @@ class PharmacyStore {
 
   // ── Outbox: changes waiting to be written to the central database ────────
 
+  // Each waiting change has its own storage key. Tabs on the same PC share this storage, and
+  // with a single shared list one tab would overwrite a change another tab had just queued.
   loadOutbox() {
+    const ops = [];
+    const add = text => { try { ops.push(JSON.parse(text)); } catch (e) { /* unreadable entry */ } };
+    Object.keys(localStorage).filter(k => k.startsWith(OP_PREFIX)).sort().forEach(k => add(localStorage.getItem(k)));
+    return [...this.loadOldOutbox(), ...ops, ...this._unstoredOps];
+  }
+
+  /** Changes queued by a version of this page that kept them all in one list. */
+  loadOldOutbox() {
     try {
       const o = JSON.parse(localStorage.getItem(STORAGE_KEYS.OUTBOX));
       return Array.isArray(o) ? o : [];
@@ -317,12 +440,35 @@ class PharmacyStore {
     }
   }
 
-  saveOutbox() {
+  storeOp(op) {
+    this._opSeq = (this._opSeq || 0) + 1;
+    const key = OP_PREFIX + String(Date.now()).padStart(15, '0') + '-' + String(this._opSeq).padStart(7, '0') + '-' + op.opId;
+    const text = JSON.stringify(op);
     try {
-      localStorage.setItem(STORAGE_KEYS.OUTBOX, JSON.stringify(this.outbox));
+      try {
+        localStorage.setItem(key, text);
+      } catch (full) {
+        this.pruneBackups(0);
+        localStorage.setItem(key, text);
+      }
     } catch (e) {
-      console.warn('[AffordaLabs Sync] Could not persist outbox:', e.message);
+      console.warn('[AffordaLabs Sync] Browser storage is full, keeping a change in memory:', e.message);
+      this._unstoredOps.push(op);
     }
+  }
+
+  /** Take changes the server has answered off the queue. */
+  dropFromOutbox(batch) {
+    const done = new Set(batch.map(op => op.opId));
+    Object.keys(localStorage)
+      .filter(k => k.startsWith(OP_PREFIX) && done.has(k.slice(OP_PREFIX.length + 24)))
+      .forEach(k => localStorage.removeItem(k));
+    this._unstoredOps = this._unstoredOps.filter(op => !done.has(op.opId));
+    const old = this.loadOldOutbox();
+    if (old.some(op => done.has(op.opId))) {
+      localStorage.setItem(STORAGE_KEYS.OUTBOX, JSON.stringify(old.filter(op => !done.has(op.opId))));
+    }
+    this.outbox = this.loadOutbox();
   }
 
   uid() {
@@ -330,11 +476,14 @@ class PharmacyStore {
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8);
   }
 
-  enqueue(op) {
-    op.opId = op.opId || this.uid();
-    this.outbox.push(op);
+  enqueue(...ops) {
+    if (!ops.length) return;
+    ops.forEach(op => {
+      op.opId = op.opId || this.uid();
+      this.outbox.push(op);
+      this.storeOp(op);
+    });
     this.localSeq++;
-    this.saveOutbox();
     this.renderStatusBadge();
     this.scheduleFlush();
   }
@@ -347,59 +496,90 @@ class PharmacyStore {
     }, 50);
   }
 
+  /** Upload the queue. Tabs on one PC take turns, so changes arrive once and in order. */
   async flushOutbox() {
     if (this.isFlushing || !this.outbox.length) return;
     if (!window.authStore || !window.authStore.isLoggedIn()) return;
-
     this.isFlushing = true;
-    this.setStatus('syncing');
-    const batch = this.outbox.slice(0, 100);
     let proceed = false;
     try {
-      const res = await window.alApi('/api/mutate', { method: 'POST', body: { ops: batch } });
-      this.outbox = this.outbox.slice(batch.length);
-      this.saveOutbox();
-      proceed = true;
-
-      const rejected = [];
-      (res.results || []).forEach((r, i) => {
-        if (!r) return;
-        if (r.receiptNo && batch[i].type === 'txn.add') this.patchReceipt(batch[i].txn.id, r.receiptNo);
-        if (r.ok === false) rejected.push(r.error || 'The server rejected a change.');
-      });
-      if (rejected.length) {
-        alert('Some changes could not be saved to the shared database:\n\n' + rejected[0] +
-          '\n\nThe screen will now refresh to show the current shared data.');
-      }
-    } catch (err) {
-      const clientError = err.status && err.status >= 400 && err.status < 500 && err.status !== 401 && err.status !== 429;
-      if (clientError) {
-        // A request the server will never accept: drop it so it cannot block everything behind it.
-        this.outbox = this.outbox.slice(batch.length);
-        this.saveOutbox();
-        proceed = true;
-        alert('A change could not be saved: ' + err.message);
-      } else {
-        this.setStatus(err.network ? 'offline' : 'error', err.message);
-      }
+      proceed = navigator.locks
+        ? await navigator.locks.request('al-outbox', () => this.uploadBatch())
+        : await this.uploadBatch();
     } finally {
       this.isFlushing = false;
     }
 
     if (!proceed) return;
     if (this.outbox.length) this.scheduleFlush();
-    else this.syncFromServer(true);
+    else this.syncFromServer();
+  }
+
+  /** Send the oldest changes. True when they were answered, false when they must be retried. */
+  async uploadBatch() {
+    this.outbox = this.loadOutbox();
+    if (!this.outbox.length) return true;
+    this.setStatus('syncing');
+    const batch = this.outbox.slice(0, 100);
+    let proceed = false;
+    try {
+      const res = await window.alApi('/api/mutate', { method: 'POST', body: { ops: batch } });
+      this.dropFromOutbox(batch);
+      this.failures = 0;
+      proceed = true;
+
+      const rejected = [];
+      const short = [];
+      (res.results || []).forEach((r, i) => {
+        if (!r) return;
+        if (r.receiptNo && batch[i].type === 'txn.add') this.patchReceipt(batch[i].txn.id, r.receiptNo);
+        if (r.ok === false) rejected.push(r.error || 'The server rejected a change.');
+        if (r.short) {
+          const item = this.getItemById(batch[i].id);
+          short.push((item ? item.name : 'A medicine') + ': ' + r.short + ' more than the stock that was left');
+        }
+      });
+      if (short.length) {
+        this.alertLater('Your change was saved, but another PC had just used some of the same stock:\n\n' + short.join('\n') +
+          '\n\nThe stock is now 0. Please count these medicines.');
+      }
+      if (rejected.length) {
+        this.serverVersion = -1; // this screen shows a change that was refused: download everything again
+        this.alertLater('Some changes could not be saved to the shared database:\n\n' + [...new Set(rejected)].slice(0, 10).join('\n\n') +
+          (rejected.length > 10 ? '\n\n(' + rejected.length + ' changes in total)' : '') +
+          '\n\nThe screen will now refresh to show the current shared data.');
+      }
+    } catch (err) {
+      const clientError = err.status && err.status >= 400 && err.status < 500 && err.status !== 401 && err.status !== 429;
+      if (clientError) {
+        // A request the server will never accept: drop it so it cannot block everything behind it.
+        this.dropFromOutbox(batch);
+        this.serverVersion = -1;
+        proceed = true;
+        this.alertLater('A change could not be saved: ' + err.message);
+      } else {
+        this.failures++;
+        this.setStatus(err.network ? 'offline' : 'error', err.message);
+      }
+    }
+    return proceed;
+  }
+
+  /** alert() freezes the page, so wait until the upload lock shared with other tabs is released. */
+  alertLater(message) {
+    setTimeout(() => alert(message), 0);
   }
 
   /** The server may assign a different receipt number if two PCs picked the same one. */
   patchReceipt(txnId, receiptNo) {
     try {
-      const txns = JSON.parse(localStorage.getItem(STORAGE_KEYS.TRANSACTIONS)) || [];
+      const txns = this.read(STORAGE_KEYS.TRANSACTIONS) || [];
       const t = txns.find(x => x.id === txnId);
       if (t && t.receiptNo !== receiptNo) {
         t.receiptNo = receiptNo;
-        localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(txns));
+        this.write(STORAGE_KEYS.TRANSACTIONS, txns);
         this._txnsCache = null;
+        window.dispatchEvent(new CustomEvent('pharmacy:receipt-changed', { detail: { txnId, receiptNo } }));
         window.dispatchEvent(new CustomEvent('pharmacy:txns-updated'));
       }
     } catch (e) { /* ignore */ }
@@ -497,7 +677,7 @@ class PharmacyStore {
 
   getItems() {
     if (this._itemsCache) return this._itemsCache;
-    const items = JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS)) || [];
+    const items = this.read(STORAGE_KEYS.ITEMS) || [];
     const seedMap = this._getSeedLookupMap();
     this._itemsCache = items.map(item => {
       const seedItem = seedMap.get(item.id);
@@ -540,7 +720,7 @@ class PharmacyStore {
   /** Write the local cache only (the caller queues the matching server operation). */
   saveItems(items) {
     this._itemsCache = null;
-    localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
+    this.write(STORAGE_KEYS.ITEMS, items);
     window.dispatchEvent(new CustomEvent('pharmacy:items-updated'));
   }
 
@@ -594,7 +774,12 @@ class PharmacyStore {
     return newItem;
   }
 
-  updateItem(id, updates) {
+  /**
+   * Save edited fields of one medicine. Only `updates` is sent, so another PC's change to a
+   * different field survives. `was` holds the values the user was looking at: if a price has
+   * changed on another PC since then, the server refuses the edit and the user is told.
+   */
+  updateItem(id, updates, was) {
     const items = this.getItems();
     const idx = items.findIndex(i => i.id === id);
     if (idx !== -1) {
@@ -603,13 +788,23 @@ class PharmacyStore {
       merged.name = this.formatItemName(merged);
       items[idx] = merged;
       this.saveItems(items);
-      this.enqueue({ type: 'item.put', item: merged, stockMode: 'none' });
+      this.enqueue(this.patchOp(id, { ...updates, name: merged.name }, was || before));
       if (updates.currentStock !== undefined && Number(merged.currentStock) !== Number(before.currentStock)) {
         this.enqueue({ type: 'stock.set', id, current: Number(merged.currentStock) });
       }
       return items[idx];
     }
     return null;
+  }
+
+  patchOp(id, updates, before) {
+    const set = { ...updates };
+    STOCK_FIELDS.forEach(f => delete set[f]);
+    const was = {};
+    PRICE_FIELDS.forEach(f => {
+      if (set[f] !== undefined && before[f] !== undefined) was[f] = Number(before[f]) || 0;
+    });
+    return { type: 'item.patch', id, set, was };
   }
 
   deleteItem(id) {
@@ -635,11 +830,17 @@ class PharmacyStore {
   }
 
   backupItems() {
-    const raw = localStorage.getItem(STORAGE_KEYS.ITEMS);
-    const backupKey = 'al_pharmacy_items_backup_' + Date.now();
-    localStorage.setItem(backupKey, raw || '[]');
-    localStorage.setItem('al_pharmacy_items_latest_backup', backupKey);
-    return backupKey;
+    const raw = JSON.stringify(this.read(STORAGE_KEYS.ITEMS) || []);
+    const backupKey = BACKUP_PREFIX + Date.now();
+    this.pruneBackups(0);
+    try {
+      localStorage.setItem(backupKey, raw);
+      localStorage.setItem('al_pharmacy_items_latest_backup', backupKey);
+      return backupKey;
+    } catch (e) {
+      console.warn('[AffordaLabs] No room in browser storage for an import backup:', e.message);
+      return null;
+    }
   }
 
   restoreItemsBackup(backupKey) {
@@ -648,7 +849,8 @@ class PharmacyStore {
     const backupData = localStorage.getItem(key);
     if (!backupData) return false;
     const restored = JSON.parse(backupData);
-    localStorage.setItem(STORAGE_KEYS.ITEMS, backupData);
+    this._itemsCache = null;
+    this.write(STORAGE_KEYS.ITEMS, restored);
     window.dispatchEvent(new CustomEvent('pharmacy:items-updated'));
     this.enqueue({ type: 'item.clear' });
     restored.forEach(item => this.enqueue({ type: 'item.put', item, stockMode: 'set' }));
@@ -657,7 +859,7 @@ class PharmacyStore {
 
   bulkImportItems(newItemsList, updateExisting = false) {
     // 1. Automatically create backup before importing
-    this.backupItems();
+    const backupKey = this.backupItems();
 
     const currentItems = this.getItems();
     // Index current items for duplicate check
@@ -688,13 +890,18 @@ class PharmacyStore {
 
       if (existing && duplicateMode !== 'separate') {
         if (duplicateMode === 'update') {
-          // Update prices, expiry, supplier, batch without wiping out currentStock unless specified
-          existing.costPrice = Number(rawItem.costPrice !== undefined ? rawItem.costPrice : (rawItem.unitPrice !== undefined ? rawItem.unitPrice : existing.costPrice));
-          existing.unitPrice = Number(rawItem.unitPrice !== undefined ? rawItem.unitPrice : (rawItem.costPrice !== undefined ? rawItem.costPrice : (existing.unitPrice || existing.costPrice)));
-          existing.netPrice = Number(rawItem.netPrice !== undefined ? rawItem.netPrice : (existing.netPrice || 0));
-          existing.sellingPrice = Number(rawItem.sellingPrice !== undefined ? rawItem.sellingPrice : existing.sellingPrice);
-          existing.congPrice = Number(rawItem.congPrice !== undefined ? rawItem.congPrice : (existing.congPrice || 0));
-          existing.qtyPerBox = Number(rawItem.qtyPerBox !== undefined ? rawItem.qtyPerBox : (existing.qtyPerBox || 1));
+          const before = { ...existing };
+          // Update prices, expiry, supplier, batch without wiping out currentStock unless specified.
+          // A blank, missing or "#REF!" cell in the file keeps the price we already have.
+          [['unitPrice', 'rawUnitPrice'], ['netPrice', 'rawNetPrice'], ['sellingPrice', 'rawSellingPrice'],
+            ['congUnitPrice', 'rawCongUnitPrice'], ['congPrice', 'rawCongPrice'], ['qtyPerBox', 'rawQtyPerBox']].forEach(([field, rawField]) => {
+            const value = field === 'unitPrice' && rawItem.unitPrice === undefined ? rawItem.costPrice : rawItem[field];
+            const raw = rawItem[rawField];
+            if (value === undefined || (raw !== undefined && !/^[\d.,+\s]*\d[\d.,+\s]*$/.test(String(raw)))) return;
+            existing[field] = Number(value) || 0;
+            existing[rawField] = raw !== undefined ? raw : String(existing[field]);
+          });
+          existing.costPrice = existing.unitPrice;
           if (rawItem.company || rawItem.supplier) {
             existing.company = (rawItem.company || rawItem.supplier).trim();
             existing.supplier = (rawItem.company || rawItem.supplier).trim();
@@ -703,7 +910,9 @@ class PharmacyStore {
           if (rawItem.expiryDate) existing.expiryDate = rawItem.expiryDate;
           if (rawItem.batchLot) existing.batchLot = rawItem.batchLot;
           existing.name = this.formatItemName(existing);
-          changedExisting.push(existing);
+          const set = {};
+          Object.keys(existing).forEach(k => { if (existing[k] !== before[k]) set[k] = existing[k]; });
+          if (Object.keys(set).length) changedExisting.push({ id: existing.id, set, before });
           updatedCount++;
         } else {
           skippedCount++;
@@ -762,10 +971,13 @@ class PharmacyStore {
     });
 
     this.saveItems(currentItems);
-    changedExisting.forEach(item => this.enqueue({ type: 'item.put', item, stockMode: 'none' }));
-    createdItems.forEach(item => this.enqueue({ type: 'item.put', item, stockMode: 'init' }));
+    this.enqueue(
+      ...changedExisting.map(c => this.patchOp(c.id, c.set, c.before)),
+      ...createdItems.map(item => ({ type: 'item.put', item, stockMode: 'init' }))
+    );
     return {
       success: true,
+      backedUp: !!backupKey,
       addedCount,
       updatedCount,
       skippedCount,
@@ -779,35 +991,47 @@ class PharmacyStore {
   }
 
   adjustStock(id, changeAmount, reason = 'Adjustment', isReturn = false) {
+    const ops = this.applyStock([{ id, amount: Number(changeAmount), reason, isReturn }]);
+    this.enqueue(...ops);
+    return this.getItemById(id) || null;
+  }
+
+  /** Stock steps for the medicines of a sale. sign: -1 = supplied, 1 = returned to stock. */
+  stockStepsFor(txn, sign, reason) {
+    return (Array.isArray(txn.items) ? txn.items : []).map(item => ({
+      id: item.actualInventoryId || item.id,
+      amount: sign * Math.abs(Number(item.qty || 0)),
+      reason: reason + ' ' + txn.receiptNo,
+      isReturn: sign > 0
+    }));
+  }
+
+  /**
+   * Change stock on this screen and return the matching server operations. The server applies
+   * them as +/- steps, so PCs adjusting the same medicine never overwrite each other.
+   * after: opId of the sale change they belong to; if that is refused, so are they.
+   */
+  applyStock(steps, after) {
     const items = this.getItems();
-    const item = items.find(i => i.id === id);
-    if (item) {
-      const amount = Number(changeAmount);
-      if (amount > 0) {
-        if (isReturn) {
-          // If returning/restocking previously sold items, reduce deductedStock
-          item.deductedStock = Math.max(0, (Number(item.deductedStock) || 0) - amount);
-        } else {
-          item.addedStock = (Number(item.addedStock) || 0) + amount;
-        }
-      } else {
-        item.deductedStock = (Number(item.deductedStock) || 0) + Math.abs(amount);
-      }
+    const byId = new Map(items.map(i => [i.id, i]));
+    const ops = [];
+    steps.forEach(({ id, amount, reason, isReturn }) => {
+      const item = byId.get(id);
+      if (!item || !amount || !Number.isFinite(amount)) return;
+      if (amount < 0) item.deductedStock = (Number(item.deductedStock) || 0) - amount;
+      else if (isReturn) item.deductedStock = Math.max(0, (Number(item.deductedStock) || 0) - amount);
+      else item.addedStock = (Number(item.addedStock) || 0) + amount;
       item.currentStock = Math.max(0, (Number(item.currentStock) || 0) + amount);
-      this.saveItems(items);
-      // The server applies this as an atomic +/- so two PCs adjusting the same medicine never overwrite each other.
-      if (amount !== 0 && Number.isFinite(amount)) {
-        this.enqueue({ type: 'stock.adj', id, delta: amount, isReturn: !!isReturn, reason });
-      }
-      return item;
-    }
-    return null;
+      ops.push({ type: 'stock.adj', id, delta: amount, isReturn: !!isReturn, reason, after });
+    });
+    if (ops.length) this.saveItems(items);
+    return ops;
   }
 
   // --- Transactions ---
   getTransactions() {
     if (this._txnsCache) return this._txnsCache;
-    const rawTxns = JSON.parse(localStorage.getItem(STORAGE_KEYS.TRANSACTIONS)) || [];
+    const rawTxns = this.read(STORAGE_KEYS.TRANSACTIONS) || [];
     // Sanitize any false substitute flags where requested and actual medicines are the exact same item
     const txns = rawTxns.map(t => {
       if (Array.isArray(t.items)) {
@@ -843,7 +1067,7 @@ class PharmacyStore {
   /** Write the local cache only (the caller queues the matching server operation). */
   saveTransactions(txns) {
     this._txnsCache = null;
-    localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(txns));
+    this.write(STORAGE_KEYS.TRANSACTIONS, txns);
     window.dispatchEvent(new CustomEvent('pharmacy:txns-updated'));
   }
 
@@ -883,17 +1107,25 @@ class PharmacyStore {
 
     txns.unshift(newTxn);
     this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.add', txn: newTxn, opId: newTxn.id });
-
     // Deduct stock for each supplied medicine based on actual inventory item used
-    newTxn.items.forEach(item => {
-      const targetInvId = item.actualInventoryId || item.id;
-      if (targetInvId) {
-        this.adjustStock(targetInvId, -Math.abs(Number(item.qty || 0)), 'In-Out Issue ' + newTxn.receiptNo);
-      }
-    });
+    this.enqueue(
+      { type: 'txn.add', txn: newTxn, opId: newTxn.id },
+      ...this.applyStock(this.stockStepsFor(newTxn, -1, 'In-Out Issue'))
+    );
 
     return newTxn;
+  }
+
+  /**
+   * Edit, void or delete a sale together with its stock. The server accepts it only if nobody
+   * changed the sale since this screen loaded it; otherwise neither sale nor stock is touched.
+   */
+  changeTransaction(old, change, steps) {
+    const opId = this.uid();
+    this.enqueue(
+      { type: 'txn.change', id: old.id, opId, was: { status: old.status || '', editedAt: old.editedAt || '' }, ...change },
+      ...this.applyStock(steps, opId)
+    );
   }
 
   updateTransaction(txnId, updatedData) {
@@ -902,109 +1134,65 @@ class PharmacyStore {
     if (txnIndex === -1) return null;
 
     const oldTxn = txns[txnIndex];
-
-    // 1. Restock the previously supplied medicines back to inventory (if not already refunded)
-    if (oldTxn.status !== 'Refunded' && Array.isArray(oldTxn.items)) {
-      oldTxn.items.forEach(item => {
-        const oldTargetId = item.actualInventoryId || item.id;
-        if (oldTargetId) {
-          this.adjustStock(oldTargetId, Math.abs(Number(item.qty || 0)), 'Restock before edit ' + oldTxn.receiptNo, true);
-        }
-      });
-    }
-
-    // 2. Prepare merged transaction data
-    const updatedTxn = {
-      ...oldTxn,
-      ...updatedData,
-      id: oldTxn.id,
-      receiptNo: updatedData.receiptNo !== undefined ? updatedData.receiptNo : oldTxn.receiptNo,
-      status: 'Completed',
-      editedAt: new Date().toISOString()
-    };
-
-    // 3. Deduct stock for the new/updated medicines
-    if (Array.isArray(updatedTxn.items)) {
-      updatedTxn.items.forEach(item => {
-        const newTargetId = item.actualInventoryId || item.id;
-        if (newTargetId) {
-          this.adjustStock(newTargetId, -Math.abs(Number(item.qty || 0)), 'Deduct edited ' + updatedTxn.receiptNo, false);
-        }
-      });
-    }
-
-    // adjustStock only touches the items cache, so the transactions list above is still current
+    const set = { ...updatedData, status: 'Completed', editedAt: new Date().toISOString() };
+    delete set.id;
+    // Send the receipt number only when staff changed it: the one shown here may still be a
+    // suggestion that the server is about to replace because another PC took it first.
+    if (set.receiptNo === undefined || set.receiptNo === oldTxn.receiptNo) delete set.receiptNo;
+    const updatedTxn = { ...oldTxn, ...set };
     txns[txnIndex] = updatedTxn;
     this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.put', txn: updatedTxn });
+
+    // Return the previously supplied medicines (unless already refunded), then deduct the new ones
+    this.changeTransaction(oldTxn, { set }, [
+      ...(oldTxn.status !== 'Refunded' ? this.stockStepsFor(oldTxn, 1, 'Restock before edit') : []),
+      ...this.stockStepsFor(updatedTxn, -1, 'Deduct edited')
+    ]);
     return updatedTxn;
+  }
+
+  /** Save some fields of a transaction; anything another PC changed on it meanwhile is kept. */
+  patchTransaction(txnId, set) {
+    const txns = this.getTransactions();
+    const txn = txns.find(t => t.id === txnId);
+    if (!txn) return null;
+    Object.assign(txn, set);
+    this.saveTransactions(txns);
+    this.enqueue({ type: 'txn.patch', id: txnId, set });
+    return txn;
   }
 
   /** Save only the day-of-week label; stock is not touched. */
   setTransactionDay(txnId, weekDay) {
-    const txns = this.getTransactions();
-    const txn = txns.find(t => t.id === txnId);
-    if (!txn) return null;
-    txn.weekDay = weekDay;
-    this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.put', txn });
-    return txn;
+    return this.patchTransaction(txnId, { weekDay });
   }
 
   /** Save who checked the encoder's work; stock is not touched. */
   setTransactionChecker(txnId, checkedBy) {
-    const txns = this.getTransactions();
-    const txn = txns.find(t => t.id === txnId);
-    if (!txn) return null;
-    txn.checkedBy = checkedBy || '';
-    this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.put', txn });
-    return txn;
+    return this.patchTransaction(txnId, { checkedBy: checkedBy || '' });
   }
 
   /** Save the insulin type for a transaction; stock is not touched. */
   setTransactionInsulin(txnId, insulinType) {
-    const txns = this.getTransactions();
-    const txn = txns.find(t => t.id === txnId);
-    if (!txn) return null;
-    txn.insulinType = insulinType || '';
-    this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.put', txn });
-    return txn;
+    return this.patchTransaction(txnId, { insulinType: insulinType || '' });
   }
 
   /** Save the date an order was delivered (YYYY-MM-DD, empty to clear); stock is not touched. */
   setTransactionDelivered(txnId, deliveryDate) {
-    const txns = this.getTransactions();
-    const txn = txns.find(t => t.id === txnId);
-    if (!txn) return null;
-    txn.deliveryDate = deliveryDate || '';
-    this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.put', txn });
-    return txn;
+    return this.patchTransaction(txnId, { deliveryDate: deliveryDate || '' });
   }
 
   refundTransaction(txnId, reason = 'Void / Return') {
     const txns = this.getTransactions();
-    const txn = txns.find(t => t.id === txnId);
-    if (txn && txn.status !== 'Refunded') {
-      txn.status = 'Refunded';
-      txn.refundReason = reason;
-      txn.refundDate = new Date().toISOString();
-      this.saveTransactions(txns);
-      this.enqueue({ type: 'txn.put', txn });
+    const idx = txns.findIndex(t => t.id === txnId);
+    if (idx === -1 || txns[idx].status === 'Refunded') return null;
 
-      // Return actual medicines to inventory
-      txn.items.forEach(item => {
-        const targetInvId = item.actualInventoryId || item.id;
-        if (targetInvId) {
-          this.adjustStock(targetInvId, Math.abs(Number(item.qty || 0)), 'Restock ' + txn.receiptNo, true);
-        }
-      });
-
-      return txn;
-    }
-    return null;
+    const old = txns[idx];
+    const set = { status: 'Refunded', refundReason: reason, refundDate: new Date().toISOString() };
+    txns[idx] = { ...old, ...set };
+    this.saveTransactions(txns);
+    this.changeTransaction(old, { set }, this.stockStepsFor(old, 1, 'Restock'));
+    return txns[idx];
   }
 
   deleteTransaction(txnId, restockItems = false) {
@@ -1012,19 +1200,13 @@ class PharmacyStore {
     const idx = txns.findIndex(t => t.id === txnId);
     if (idx === -1) return false;
 
-    const txn = txns[idx];
-    if (restockItems && txn.status !== 'Refunded' && Array.isArray(txn.items)) {
-      txn.items.forEach(item => {
-        const targetInvId = item.actualInventoryId || item.id;
-        if (targetInvId) {
-          this.adjustStock(targetInvId, Math.abs(Number(item.qty || 0)), 'Restock on delete ' + txn.receiptNo, true);
-        }
-      });
-    }
-
-    txns.splice(idx, 1);
+    const [txn] = txns.splice(idx, 1);
     this.saveTransactions(txns);
-    this.enqueue({ type: 'txn.del', id: txnId });
+    if (restockItems && txn.status !== 'Refunded') {
+      this.changeTransaction(txn, { del: true }, this.stockStepsFor(txn, 1, 'Restock on delete'));
+    } else {
+      this.enqueue({ type: 'txn.del', id: txnId });
+    }
     return true;
   }
 
@@ -1190,7 +1372,7 @@ class PharmacyStore {
 
   // --- Settings ---
   getSettings() {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS)) || { ...INITIAL_SETTINGS };
+    const s = structuredClone(this.read(STORAGE_KEYS.SETTINGS) || INITIAL_SETTINGS);
     if (s.branch === 'Main Branch - Pasig City') {
       s.branch = INITIAL_SETTINGS.branch;
       if (s.address === '128 Mabini St, Kapasigan, Pasig City, Metro Manila') {
@@ -1200,10 +1382,14 @@ class PharmacyStore {
     return s;
   }
 
+  /** Save the given settings. Only those that differ are sent; any not given are kept. */
   saveSettings(settings) {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    const base = this.getSettings();
+    const set = changedFields(base, settings);
+    if (!Object.keys(set).length) return;
+    this.write(STORAGE_KEYS.SETTINGS, { ...base, ...set });
     window.dispatchEvent(new CustomEvent('pharmacy:settings-updated'));
-    this.enqueue({ type: 'settings.put', settings });
+    this.enqueue({ type: 'settings.patch', set, base: INITIAL_SETTINGS });
   }
 
   // --- Staff ---
@@ -1229,13 +1415,14 @@ class PharmacyStore {
 
   // --- Cash Drawer ---
   getDrawer() {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.DRAWER)) || INITIAL_DRAWER;
+    return structuredClone(this.read(STORAGE_KEYS.DRAWER) || INITIAL_DRAWER);
   }
 
   saveDrawer(drawer) {
-    localStorage.setItem(STORAGE_KEYS.DRAWER, JSON.stringify(drawer));
+    const change = drawerChange(this.getDrawer(), drawer);
+    this.write(STORAGE_KEYS.DRAWER, structuredClone(drawer));
     window.dispatchEvent(new CustomEvent('pharmacy:drawer-updated'));
-    this.enqueue({ type: 'drawer.put', drawer });
+    this.enqueue({ type: 'drawer.change', change, base: INITIAL_DRAWER });
   }
 }
 

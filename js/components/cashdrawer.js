@@ -415,7 +415,7 @@ window.handleDrawerCashIn = function() {
     drawer.openingFloat = Number(drawer.openingFloat || 0) + Number(amt);
     if (!Array.isArray(drawer.adjustments)) drawer.adjustments = [];
     drawer.adjustments.unshift({
-      id: 'adj-' + Date.now(),
+      id: 'adj-' + window.pharmacyStore.uid(),
       type: 'in',
       amount: Number(amt),
       reason: 'Cash In (Change Float)',
@@ -435,7 +435,7 @@ window.handleDrawerCashOut = function() {
       const drawer = window.pharmacyStore.getDrawer();
       if (!Array.isArray(drawer.adjustments)) drawer.adjustments = [];
       drawer.adjustments.unshift({
-        id: 'adj-' + Date.now(),
+        id: 'adj-' + window.pharmacyStore.uid(),
         type: 'out',
         amount: Number(amt),
         reason: reason.trim(),
