@@ -1195,11 +1195,34 @@ function renderInventoryTableRows(displayedItems) {
 
 // ── Search & Subtabs (with Smart Debouncing & Low-Spec PC Optimization) ──────
 
+function refreshInventoryTotalsDOM(displayedItems) {
+  const priceTotalsContainer = document.getElementById('inventoryPriceTotalsContainer');
+  const countBadge = document.getElementById('inventoryCountText');
+
+  if (priceTotalsContainer) {
+    priceTotalsContainer.innerHTML = renderInventoryPriceTotalsBar(displayedItems);
+  }
+
+  if (countBadge) {
+    const inStockCount = displayedItems.filter(i => (Number(i.currentStock) || 0) > 0).length;
+    const totalUnits = displayedItems.reduce((acc, c) => acc + (Number(c.currentStock) || 0), 0);
+    countBadge.textContent = `${displayedItems.length.toLocaleString()} displayed • ${inStockCount.toLocaleString()} in stock (${totalUnits.toLocaleString()} units)`;
+  }
+}
+
+// Another PC changed stock or prices while the cursor is in a box on this page. Show the new
+// figures without touching that box; its part of the page is redrawn once the user leaves it.
+window.refreshInventoryWhileTyping = function(activeEl) {
+  if (activeEl.closest('#inventoryTableBody, #inventoryPaginationContainer')) {
+    refreshInventoryTotalsDOM(getFilteredInventoryItems());
+  } else {
+    refreshInventoryTableDOM();
+  }
+};
+
 function refreshInventoryTableDOM() {
   const tbody = document.getElementById('inventoryTableBody');
-  const countBadge = document.getElementById('inventoryCountText');
   const paginationContainer = document.getElementById('inventoryPaginationContainer');
-  const priceTotalsContainer = document.getElementById('inventoryPriceTotalsContainer');
 
   if (tbody) {
     const displayedItems = getFilteredInventoryItems();
@@ -1216,15 +1239,7 @@ function refreshInventoryTableDOM() {
       paginationContainer.innerHTML = renderInventoryPaginationBar(displayedItems);
     }
 
-    if (priceTotalsContainer) {
-      priceTotalsContainer.innerHTML = renderInventoryPriceTotalsBar(displayedItems);
-    }
-
-    if (countBadge) {
-      const inStockCount = displayedItems.filter(i => (Number(i.currentStock) || 0) > 0).length;
-      const totalUnits = displayedItems.reduce((acc, c) => acc + (Number(c.currentStock) || 0), 0);
-      countBadge.textContent = `${displayedItems.length.toLocaleString()} displayed • ${inStockCount.toLocaleString()} in stock (${totalUnits.toLocaleString()} units)`;
-    }
+    refreshInventoryTotalsDOM(displayedItems);
 
     // Target icon initialization only within the inventory table for maximum speed
     if (typeof lucide !== 'undefined') {
