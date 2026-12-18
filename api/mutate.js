@@ -26,6 +26,7 @@ const PERMS = {
   'txn.put': ['transactions'],
   'txn.del': ['transactions'],
   'settings.put': ['settings'],
+  'name.add': ['transactions', 'settings'],
   'drawer.put': ['cashdrawer']
 };
 
@@ -167,7 +168,31 @@ async function applyOp(op, user) {
 
     case 'settings.put': {
       if (!isObj(op.settings)) return { ok: false, error: 'Invalid settings' };
-      await L.rpipeline([['SET', L.K.settings, JSON.stringify(op.settings)], L.bumpCmd()]);
+      // Saving settings must never drop the checker / insulin names: keep every name already
+      // stored and add any new ones (also into their own hashes, which nothing overwrites).
+      let current = null;
+      try { current = JSON.parse(await L.rcmd('GET', L.K.settings) || 'null'); } catch (e) { current = null; }
+      const next = { ...op.settings };
+      const cmds = [];
+      Object.keys(L.NAME_LISTS).forEach(list => {
+        const byKey = new Map();
+        [].concat(
+          current && Array.isArray(current[list]) ? current[list] : [],
+          Array.isArray(next[list]) ? next[list] : []
+        ).map(L.cleanName).filter(Boolean).forEach(n => { if (!byKey.has(n.toLowerCase())) byKey.set(n.toLowerCase(), n); });
+        const names = [...byKey.values()];
+        L.nameAddCmds(list, names).forEach(c => cmds.push(c));
+        if (names.length) next[list] = names; else delete next[list];
+      });
+      cmds.push(['SET', L.K.settings, JSON.stringify(next)], L.bumpCmd());
+      await L.rpipeline(cmds);
+      return { ok: true };
+    }
+
+    case 'name.add': {
+      const cmds = L.nameAddCmds(op.list, [op.name]);
+      if (!cmds.length) return { ok: false, error: 'Invalid name' };
+      await L.rpipeline([...cmds, L.bumpCmd()]);
       return { ok: true };
     }
 

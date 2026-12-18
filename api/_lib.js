@@ -29,6 +29,44 @@ const K = {
   rcptCounter: 'al:rcptctr'
 };
 
+/**
+ * Names staff add from the logs ("+ Add new name…" / "+ Add new type…"). Each list is a hash
+ * lowercased name -> name as typed, so every name is added on its own (HSETNX) and can never be
+ * wiped by another PC or by saving the Settings page.
+ */
+const NAME_LISTS = {
+  checkers: 'al:names:checkers',
+  insulinTypes: 'al:names:insulin'
+};
+
+function cleanName(v) {
+  return String(v || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+}
+
+/** HSETNX commands that add every given name to a list (duplicates, any case, are ignored). */
+function nameAddCmds(list, names) {
+  const key = NAME_LISTS[list];
+  if (!key || !Array.isArray(names)) return [];
+  return names.map(cleanName).filter(Boolean).map(n => ['HSETNX', key, n.toLowerCase(), n]);
+}
+
+/** { checkers: [...], insulinTypes: [...] } from the name hashes plus any older settings arrays. */
+async function getNameLists(settings) {
+  const lists = Object.keys(NAME_LISTS);
+  const replies = await rpipeline(lists.map(l => ['HGETALL', NAME_LISTS[l]]));
+  const out = {};
+  lists.forEach((l, i) => {
+    const byKey = new Map();
+    const legacy = settings && Array.isArray(settings[l]) ? settings[l] : [];
+    legacy.concat(Object.values(toObj(replies[i]))).forEach(v => {
+      const n = cleanName(v);
+      if (n && !byKey.has(n.toLowerCase())) byKey.set(n.toLowerCase(), n);
+    });
+    out[l] = [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  });
+  return out;
+}
+
 const ALL_PERMISSIONS = ['home', 'dashboard', 'transactions', 'reports', 'inventory', 'staff', 'cashdrawer', 'settings'];
 const TOKEN_TTL_MS = 30 * 24 * 3600 * 1000;
 
@@ -305,7 +343,7 @@ function stockCmds(id, stock, mode) {
 }
 
 module.exports = {
-  K, ALL_PERMISSIONS, configured, rpipeline, rcmd, toObj, bumpCmd,
+  K, NAME_LISTS, cleanName, nameAddCmds, getNameLists, ALL_PERMISSIONS, configured, rpipeline, rcmd, toObj, bumpCmd,
   send, readBody, handler,
   signToken, verifyToken, hashPassword, verifyPassword,
   isAdminUser, isActive, hasPerm, sanitizeUser, normalizePermissions,

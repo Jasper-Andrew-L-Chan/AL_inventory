@@ -42,6 +42,8 @@ module.exports = L.handler(async (req, res) => {
     ['GET', L.K.drawer]
   ]);
   const users = await L.getAllUsers();
+  const settings = (() => { try { return settingsJ ? JSON.parse(settingsJ) : null; } catch (e) { return null; } })();
+  const names = await L.getNameLists(settings);
 
   const stock = L.toObj(stockH);
   const items = Object.values(L.toObj(itemsH)).map(s => {
@@ -66,7 +68,8 @@ module.exports = L.handler(async (req, res) => {
     seedVer,
     items,
     transactions,
-    settings: parse(settingsJ),
+    settings,
+    names,
     drawer: parse(drawerJ),
     users: users.map(L.sanitizeUser),
     me: L.sanitizeUser(user)

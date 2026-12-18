@@ -21,6 +21,7 @@ const STORAGE_KEYS = {
   SETTINGS: 'al_cache_settings',
   STAFF: 'al_cache_staff',
   DRAWER: 'al_cache_drawer',
+  NAMES: 'al_cache_names',
   OUTBOX: 'al_outbox_v1'
 };
 
@@ -147,7 +148,7 @@ class PharmacyStore {
 
   /** Forget this device's copy of the shared data (called on logout). */
   resetCache() {
-    [STORAGE_KEYS.ITEMS, STORAGE_KEYS.TRANSACTIONS, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.STAFF, STORAGE_KEYS.DRAWER, 'al_inventory_seed_ver']
+    [STORAGE_KEYS.ITEMS, STORAGE_KEYS.TRANSACTIONS, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.STAFF, STORAGE_KEYS.DRAWER, STORAGE_KEYS.NAMES, 'al_inventory_seed_ver']
       .forEach(k => localStorage.removeItem(k));
     this.serverVersion = -1;
     this._itemsCache = null;
@@ -181,7 +182,7 @@ class PharmacyStore {
       const changed = { items: false, txns: false, settings: false, drawer: false, users: false };
       if (e.key === STORAGE_KEYS.ITEMS) { this._itemsCache = null; changed.items = true; }
       else if (e.key === STORAGE_KEYS.TRANSACTIONS) { this._txnsCache = null; changed.txns = true; }
-      else if (e.key === STORAGE_KEYS.SETTINGS) changed.settings = true;
+      else if (e.key === STORAGE_KEYS.SETTINGS || e.key === STORAGE_KEYS.NAMES) changed.settings = true;
       else if (e.key === STORAGE_KEYS.DRAWER) changed.drawer = true;
       else return;
       window.dispatchEvent(new CustomEvent('pharmacy:remote-sync', { detail: changed }));
@@ -298,6 +299,7 @@ class PharmacyStore {
       if (changed.txns) this._txnsCache = null;
     }
     if (d.settings && typeof d.settings === 'object') changed.settings = put(STORAGE_KEYS.SETTINGS, d.settings);
+    if (d.names && typeof d.names === 'object') changed.settings = put(STORAGE_KEYS.NAMES, d.names) || changed.settings;
     if (d.drawer && typeof d.drawer === 'object') changed.drawer = put(STORAGE_KEYS.DRAWER, d.drawer);
     if (window.authStore) changed.users = window.authStore.syncUsersFromRemote(d.users, d.me);
 
@@ -1200,10 +1202,40 @@ class PharmacyStore {
     return s;
   }
 
+  /** Merges into the stored settings, so saving one screen never drops fields another screen owns. */
   saveSettings(settings) {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    const merged = { ...this.getSettings(), ...settings };
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(merged));
     window.dispatchEvent(new CustomEvent('pharmacy:settings-updated'));
-    this.enqueue({ type: 'settings.put', settings });
+    this.enqueue({ type: 'settings.put', settings: merged });
+  }
+
+  // --- Shared name lists (checkers, insulin types) ---
+  // Kept apart from settings on the server and added one name at a time, so nothing can wipe them.
+  getNameList(list) {
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.NAMES)); } catch (e) { cached = null; }
+    const legacy = this.getSettings()[list];
+    return [].concat(
+      cached && Array.isArray(cached[list]) ? cached[list] : [],
+      Array.isArray(legacy) ? legacy : []
+    );
+  }
+
+  addName(list, name) {
+    const clean = String(name || '').trim().replace(/\s+/g, ' ');
+    if (!clean) return '';
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.NAMES)); } catch (e) { cached = null; }
+    cached = cached && typeof cached === 'object' ? cached : {};
+    const current = Array.isArray(cached[list]) ? cached[list] : [];
+    if (!current.some(n => String(n).toLowerCase() === clean.toLowerCase())) {
+      cached[list] = current.concat(clean);
+      localStorage.setItem(STORAGE_KEYS.NAMES, JSON.stringify(cached));
+      window.dispatchEvent(new CustomEvent('pharmacy:settings-updated'));
+    }
+    this.enqueue({ type: 'name.add', list, name: clean });
+    return clean;
   }
 
   // --- Staff ---

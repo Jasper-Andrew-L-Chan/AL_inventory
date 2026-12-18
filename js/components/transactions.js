@@ -2033,15 +2033,41 @@ window.handleRefundTxn = function (id) {
   }
 };
 
-// Checkers who verify the encoder's work. Names typed in via '+ Add new name…' are saved in the
-// shared settings so every PC sees them and nobody has to retype.
+// Checkers who verify the encoder's work. Names typed in via '+ Add new name…' are saved in their own
+// shared list on the server (one name at a time, never overwritten), so every PC keeps them.
+// Every name already used on an order is offered too, so a name can never drop out of the list.
 const DEFAULT_CHECKERS = ['Marlyn Villanueva', 'MARIAN LADY L. SINGIAN', 'KRYSTELLIER ANNE MALLARI', 'SHEENA ERIN DELA CRUZ'];
 
-function getCheckerOptions(current) {
-  const saved = window.pharmacyStore.getSettings().checkers;
-  const names = [...DEFAULT_CHECKERS, ...(Array.isArray(saved) ? saved : [])];
-  if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) names.push(current);
+// Built once per change of orders / saved names, not once per row (the log can have thousands of rows).
+const nameOptionsCache = {};
+function buildNameOptions(list, field, defaults) {
+  const txns = window.pharmacyStore.getTransactions();
+  const saved = window.pharmacyStore.getNameList(list);
+  const sig = JSON.stringify(saved);
+  const c = nameOptionsCache[list];
+  if (c && c.txns === txns && c.sig === sig) return c.names;
+  const names = [];
+  const seen = new Set();
+  const add = v => {
+    const n = String(v || '').trim().replace(/\s+/g, ' ');
+    if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); names.push(n); }
+  };
+  defaults.forEach(add);
+  const extra = [];
+  saved.forEach(v => extra.push(v));
+  txns.forEach(t => extra.push(t[field]));
+  extra.filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })).forEach(add);
+  nameOptionsCache[list] = { txns, sig, names };
   return names;
+}
+
+function withCurrent(names, current) {
+  if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) return [...names, current];
+  return names;
+}
+
+function getCheckerOptions(current) {
+  return withCurrent(buildNameOptions('checkers', 'checkedBy', DEFAULT_CHECKERS), current);
 }
 
 window.handleTxnCheckerChange = function (txnId, select) {
@@ -2050,13 +2076,8 @@ window.handleTxnCheckerChange = function (txnId, select) {
     name = (window.prompt('Type the full name of the checker:') || '').trim().replace(/\s+/g, ' ');
     if (!name) { rerenderLogsKeepScroll(); return; }
     const existing = getCheckerOptions('').find(n => n.toLowerCase() === name.toLowerCase());
-    if (existing) {
-      name = existing;
-    } else {
-      const settings = window.pharmacyStore.getSettings();
-      settings.checkers = [...(Array.isArray(settings.checkers) ? settings.checkers : []), name];
-      window.pharmacyStore.saveSettings(settings);
-    }
+    name = existing || name;
+    window.pharmacyStore.addName('checkers', name);
   }
   window.pharmacyStore.setTransactionChecker(txnId, name);
   rerenderLogsKeepScroll();
@@ -2071,27 +2092,19 @@ function rerenderLogsKeepScroll() {
   if (fresh) fresh.scrollTop = top;
 }
 
-// Insulin types typed in via '+ Add new type…' are saved in the shared settings, so nobody retypes them.
+// Insulin types typed in via '+ Add new type…' are kept the same way as checker names.
 function getInsulinOptions(current) {
-  const saved = window.pharmacyStore.getSettings().insulinTypes;
-  const names = Array.isArray(saved) ? [...saved] : [];
-  if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) names.push(current);
-  return names;
+  return withCurrent(buildNameOptions('insulinTypes', 'insulinType', []), current);
 }
 
 window.handleTxnInsulinChange = function (txnId, select) {
   let name = select.value;
   if (name === '__add__') {
-    name = (window.prompt('Type the insulin type:') || '').trim().replace(/s+/g, ' ');
+    name = (window.prompt('Type the insulin type:') || '').trim().replace(/\s+/g, ' ');
     if (!name) { rerenderLogsKeepScroll(); return; }
     const existing = getInsulinOptions('').find(n => n.toLowerCase() === name.toLowerCase());
-    if (existing) {
-      name = existing;
-    } else {
-      const settings = window.pharmacyStore.getSettings();
-      settings.insulinTypes = [...(Array.isArray(settings.insulinTypes) ? settings.insulinTypes : []), name];
-      window.pharmacyStore.saveSettings(settings);
-    }
+    name = existing || name;
+    window.pharmacyStore.addName('insulinTypes', name);
   }
   window.pharmacyStore.setTransactionInsulin(txnId, name);
   rerenderLogsKeepScroll();
@@ -2192,7 +2205,7 @@ window.handleTxnDayChange = function (txnId, select) {
 };
 
 // Same fills as the day dropdown, so the spreadsheet matches the screen
-const DAY_EXCEL_FILLS = { Monday: '93C47D', Tuesday: 'EA9CA9', Wednesday: 'E6B48A', Thursday: '7EA6E0', Friday: 'FFD966' };
+const DAY_EXCEL_FILLS = { Monday: '93C47D', Tuesday: 'EA9CA9', Wednesday: 'E6B48A', Thursday: '7EA6E0', Friday: 'FFD966', Saturday: 'E5E7EB', Sunday: 'E5E7EB' };
 
 // The SheetJS build used for imports cannot write cell colors, so exports load a styling build on first use
 let styledXlsxPromise = null;
@@ -2218,7 +2231,9 @@ function loadStyledXlsx() {
   return styledXlsxPromise;
 }
 
-window.exportTransactionsCSV = async function (deliveredRange) {
+// opts (optional) = { txns, fileName }: export exactly these orders (used by the Weekly Delivered card),
+// so every In-Out download has the same columns, colors and layout.
+window.exportTransactionsCSV = async function (deliveredRange, opts) {
   let xlsx;
   try {
     xlsx = await loadStyledXlsx();
@@ -2230,7 +2245,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   const allTxns = window.pharmacyStore.getTransactions();
   const inventoryItems = window.pharmacyStore.getItems();
   // Filter according to currently active date range filters if set
-  const txns = allTxns.filter(t => {
+  const txns = opts && Array.isArray(opts.txns) ? [...opts.txns] : allTxns.filter(t => {
     // From the Delivered tab: only that day's delivered orders
     if (deliveredRange) return deliveredInRange([t], deliveredRange).length > 0;
     if (txnDateRange.from && t.date && t.date < txnDateRange.from) return false;
@@ -2416,7 +2431,7 @@ window.exportTransactionsCSV = async function (deliveredRange) {
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, sheet, 'In-Out');
   book.Workbook = { Names: [{ Name: '_xlnm.Print_Titles', Ref: "'In-Out'!$1:$1", Sheet: 0 }] };
-  xlsx.writeFile(book, deliveredRange ? `AffordaLabs_Delivered_${deliveredRange.from === deliveredRange.to ? deliveredRange.from : deliveredRange.from + '_to_' + deliveredRange.to}.xlsx` : `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
+  xlsx.writeFile(book, opts && opts.fileName ? opts.fileName : deliveredRange ? `AffordaLabs_Delivered_${deliveredRange.from === deliveredRange.to ? deliveredRange.from : deliveredRange.from + '_to_' + deliveredRange.to}.xlsx` : `AffordaLabs_InOut_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
 
 // ── Weekly Delivered Medicines (In-Out Logs) ────────────────────────────────
@@ -2633,75 +2648,17 @@ window.weeklyDeleteSelected = function () {
   renderTransactionsView(document.getElementById('main-content'));
 };
 
+// Same columns and layout as the In-Out "Download Excel" (BARANGAY ... TOTAL COST), limited to the
+// orders in this card (all of them, or only the ticked ones), honoring the card's color filter.
 window.exportWeeklyDeliveredExcel = async function (selectedOnly) {
-  let xlsx;
-  try { xlsx = await loadStyledXlsx(); } catch (err) { alert(err.message); return; }
-
-  const { days, orderCount, totalAmount, totalQty } = getWeeklyDeliveredData(selectedOnly ? new Set(weeklySelected) : null);
+  const { days, orderCount } = getWeeklyDeliveredData(selectedOnly ? new Set(weeklySelected) : null);
   if (!orderCount) { alert('Nothing to save.'); return; }
-  const excelDate = ymd => {
-    const [y, m, d] = ymd.split('-').map(Number);
-    return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
-  };
-  const headers = ['DATE DELIVERED', 'RECEIPT NO.', 'CUSTOMER', 'BARANGAY', 'MEDICINE (GENERIC / BRAND)', 'QTY DELIVERED', 'TOTAL AMOUNT'];
-  const cols = headers.length;
-  const blank = n => new Array(n).fill('');
-  const title = 'WEEKLY DELIVERED MEDICINES' + (selectedOnly ? ' (SELECTED)' : '');
-
-  const table = [[title, ...blank(cols - 1)], [`${orderCount} order${orderCount === 1 ? '' : 's'} delivered`, ...blank(cols - 1)], headers];
-  const kinds = ['title', 'sub', 'head'];
-  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: cols - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: cols - 1 } }];
-
-  days.forEach((orders, d) => {
-    merges.push({ s: { r: table.length, c: 0 }, e: { r: table.length, c: cols - 1 } });
-    table.push([(d ? formatLongYmd(d, true) : 'No date') + ` (${orders.length} order${orders.length === 1 ? '' : 's'})`, ...blank(cols - 1)]);
-    kinds.push('day');
-    orders.forEach(o => {
-      const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
-      lines.forEach((l, i) => {
-        table.push([
-          d ? excelDate(d) : '',
-          i === 0 ? fmtReceipt(o.txn.receiptNo) : '',
-          i === 0 ? (o.txn.customerName || 'Walk-in') : '',
-          i === 0 ? (o.txn.barangay || '').toUpperCase() : '',
-          l.name,
-          l.qty,
-          i === 0 ? o.orderTotal : ''
-        ]);
-        kinds.push('row');
-      });
-    });
-    table.push(['', '', '', '', 'DAY TOTAL', orders.reduce((s, o) => s + o.lines.reduce((q, l) => q + l.qty, 0), 0), orders.reduce((s, o) => s + o.orderTotal, 0)]);
-    kinds.push('total');
+  const txns = [];
+  days.forEach(orders => orders.forEach(o => txns.push(o.txn)));
+  await window.exportTransactionsCSV(null, {
+    txns,
+    fileName: `AffordaLabs_Weekly_Delivered${selectedOnly ? '_Selected' : ''}_${DateFilter.today()}.xlsx`
   });
-  table.push(['', '', '', '', 'GRAND TOTAL', totalQty, totalAmount]);
-  kinds.push('total');
-
-  const sheet = xlsx.utils.aoa_to_sheet(table);
-  const edge = { style: 'thin', color: { rgb: 'BFBFBF' } };
-  const border = { top: edge, bottom: edge, left: edge, right: edge };
-  sheet['!merges'] = merges;
-  table.forEach((row, r) => {
-    row.forEach((v, c) => {
-      const addr = xlsx.utils.encode_cell({ r, c });
-      if (!sheet[addr]) sheet[addr] = { t: 's', v: '' };
-      const cell = sheet[addr];
-      const kind = kinds[r];
-      cell.s = { border };
-      if (kind === 'title') cell.s = { font: { bold: true, sz: 14 } };
-      else if (kind === 'sub') cell.s = { font: { italic: true, color: { rgb: '595959' } } };
-      else if (kind === 'head') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'D9D9D9' } } };
-      else if (kind === 'day') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'FCE4D6' } } };
-      else if (kind === 'total') cell.s = { border, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'F2F2F2' } } };
-      if (kind === 'row' && c === 0 && cell.t === 'n') cell.z = 'mmmm d, yyyy';
-      if ((kind === 'row' || kind === 'total') && c === 6 && cell.t === 'n') cell.z = '#,##0.00';
-    });
-  });
-  sheet['!cols'] = [20, 14, 28, 18, 56, 14, 16].map(wch => ({ wch }));
-
-  const book = xlsx.utils.book_new();
-  xlsx.utils.book_append_sheet(book, sheet, 'Weekly Delivered');
-  xlsx.writeFile(book, `AffordaLabs_Weekly_Delivered${selectedOnly ? '_Selected' : ''}_${DateFilter.today()}.xlsx`);
 };
 
 window.handleTxnHistoryPageChange = function (newPage) {
