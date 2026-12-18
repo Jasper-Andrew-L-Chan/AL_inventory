@@ -66,8 +66,57 @@ function exec(cmd) {
       a.forEach(m => { if (!s.has(m)) { s.add(m); n++; } });
       return n;
     }
+    case 'ZADD': { // kept as a plain hash name -> score
+      const h = hash(key, true); const n = h.has(a[1]) ? 0 : 1; h.set(a[1], Number(a[0])); return n;
+    }
+    case 'ZRANGEBYSCORE': { // only used as "(min +inf"
+      const h = hash(key); const min = Number(String(a[0]).slice(1));
+      return h ? [...h].filter(([, v]) => v > min).sort((x, y) => x[1] - y[1]).map(([k]) => k) : [];
+    }
+    case 'EVAL': return runScript(key, a.slice(1, 1 + Number(a[0])), a.slice(1 + Number(a[0])));
     default: throw new Error('Fake Redis: unsupported command ' + name);
   }
+}
+
+// JavaScript twins of the Lua scripts in api/_lib.js (TOUCH) and api/mutate.js (SWAP, ADJUST).
+// Change both together.
+function runScript(source, KEYS, ARGV) {
+  const call = (...c) => exec(c);
+  const touch = names => {
+    const v = call('HINCRBY', KEYS[0], 'ver', 1);
+    const last = call('HGET', KEYS[0], 'logVer');
+    if (last === null || Number(last) !== v - 1) call('HSET', KEYS[0], 'logFrom', v - 1);
+    call('HSET', KEYS[0], 'logVer', v);
+    names.forEach(n => (n === '*' ? call('HSET', KEYS[0], 'logFrom', v) : call('ZADD', KEYS[1], v, n)));
+    return v;
+  };
+  if (source.includes('return touch(ARGV)')) return touch(ARGV);
+  if (source.includes('touch({ARGV[4]})')) {
+    const [field, before, after, name] = ARGV;
+    const cur = field === '' ? call('GET', KEYS[2]) : call('HGET', KEYS[2], field);
+    if ((cur || '') !== before) return 0;
+    if (field === '') call('SET', KEYS[2], after);
+    else if (after === '') call('HDEL', KEYS[2], field);
+    else call('HSET', KEYS[2], field, after);
+    touch([name]);
+    return 1;
+  }
+  if (source.includes("return 'duplicate'")) {
+    const id = ARGV[0], d = Number(ARGV[1]), isReturn = ARGV[2] === '1';
+    if (!call('HEXISTS', KEYS[3], id)) return 'skipped';
+    if (call('GET', KEYS[5]) === 'no') return 'refused';
+    if (!call('SET', KEYS[4], '1', 'NX', 'EX', '172800')) { touch(['i:' + id]); return 'duplicate'; }
+    const read = f => Number(call('HGET', KEYS[2], id + f)) || 0;
+    const write = (f, n) => call('HSET', KEYS[2], id + f, Number(n.toPrecision(12)));
+    const now = read('|c') + d;
+    write('|c', Math.max(0, now));
+    if (d < 0) write('|d', read('|d') - d);
+    else if (isReturn) write('|d', Math.max(0, read('|d') - d));
+    else write('|a', read('|a') + d);
+    touch(['i:' + id]);
+    return 'ok:' + Number(Math.max(0, -now).toPrecision(12));
+  }
+  throw new Error('Fake Redis: unknown script');
 }
 
 function startFakeRedis() {

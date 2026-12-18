@@ -47,13 +47,15 @@ class AppRouter {
         users: ['staff']
       };
       const affected = Object.keys(viewsFor).some(k => c[k] && viewsFor[k].includes(this.currentView));
-      if (affected) this.safeRender();
+      if (affected) this.safeRender(!!c.items);
     });
   }
 
-  safeRender() {
+  safeRender(itemsChanged = false) {
     const active = document.activeElement;
-    const isTyping = active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+    // A ticked inventory row is remembered, so redrawing loses nothing
+    const isTickbox = this.currentView === 'inventory' && active && active.type === 'checkbox';
+    const isTyping = active && !isTickbox && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
     const dialogOpen = document.querySelector('.modal-overlay.active, .custom-modal-backdrop, #customNoticeModal, #importResultOverlay, #securityNoticeOverlay');
 
     // If a modal dialog is open, defer re-render until it's closed
@@ -85,6 +87,7 @@ class AppRouter {
 
     // For other views (inventory, home, dashboard, reports): if typing in an input, defer
     if (isTyping) {
+      if (itemsChanged && this.currentView === 'inventory') window.refreshInventoryWhileTyping(active);
       clearTimeout(this._safeRenderTimer);
       this._safeRenderTimer = setTimeout(() => this.safeRender(), 2000);
       return;
