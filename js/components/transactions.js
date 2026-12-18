@@ -2532,9 +2532,10 @@ window.exportTransactionsCSV = async function (deliveredRange, opts) {
 };
 
 // ── Weekly Delivered Medicines (In-Out Logs) ────────────────────────────────
-// Every order that has a day color (Monday–Friday) is moved out of the main log and kept here,
-// grouped by Date Delivered (falls back to the received date), newest date first.
-// Nothing rolls over or disappears by itself: staff remove records manually (select → Delete / Save).
+// Every order that has a day color is moved out of the main log and waits here, grouped by the
+// date it was received, newest first. Staff search a patient and type the Date Delivered on the
+// order; the order then moves to the DELIVERED tab (clearing the date there brings it back).
+// Nothing rolls over or disappears by itself.
 function formatLongYmd(ymd, withWeekday) {
   const [y, m, d] = String(ymd).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
@@ -2544,10 +2545,13 @@ function formatLongYmd(ymd, withWeekday) {
 
 let weeklyColorFilter = ''; // '' = all colors, otherwise a weekday name (Monday...)
 const weeklySelected = new Set(); // transaction ids ticked in the card (survives re-renders)
+let weeklySearch = '';      // patient name search inside the card
+let weeklyNotice = null;    // { name, date } of the last order sent to the DELIVERED tab
 
+// Received date (YYYY-MM-DD); orders in this card have no delivery date yet
 function weeklyDateKey(t) {
-  const norm = v => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v || '')); return m ? m[1] : ''; };
-  return norm(t.deliveryDate) || norm(t.date) || '';
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(t.date || ''));
+  return m ? m[1] : '';
 }
 
 // One source of truth for both the card and the Excel download, so they always match.
@@ -2558,6 +2562,7 @@ function getWeeklyDeliveredData(onlyIds) {
   const seen = new Set();
   const orders = window.pharmacyStore.getTransactions().filter(t => {
     if (!t.weekDay || t.status === 'Refunded') return false;
+    if (t.deliveryDate) return false;                                // delivered: shown in the DELIVERED tab
     if (weeklyColorFilter && t.weekDay !== weeklyColorFilter) return false;
     if (onlyIds && !onlyIds.has(t.id)) return false;
     if (seen.has(t.id)) return false;                                // never list an order twice
@@ -2609,7 +2614,17 @@ function renderWeeklyDeliveredCardHtml() {
     weeklyCardCache = { txns, items, filter: weeklyColorFilter, html: buildWeeklyDeliveredCardHtml() };
   }
   queueMicrotask(weeklySyncUi);
-  return weeklyCardCache.html;
+  // The search text and the "moved" notice change without the orders changing, so they are filled in here
+  const notice = weeklyNotice ? `
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.55rem 1.25rem; background: #ecfdf5; color: #047857; font-size: 0.8rem; font-weight: 600; border-bottom: 1px solid var(--border-color);">
+      <i data-lucide="check-circle" style="width: 15px; height: 15px;"></i>
+      <span><strong>${escapeHtml(weeklyNotice.name)}</strong> was moved to the DELIVERED tab (delivered ${escapeHtml(formatLongYmd(weeklyNotice.date))}).</span>
+      <button type="button" class="btn-outline" onclick="weeklyOpenDelivered()" style="padding: 2px 10px; font-size: 0.75rem; font-weight: 700;">Open Delivered tab</button>
+      <button type="button" onclick="weeklyDismissNotice()" style="margin-left: auto; background: none; border: none; cursor: pointer; color: inherit; font-size: 1rem; line-height: 1;" aria-label="Close">×</button>
+    </div>` : '';
+  return weeklyCardCache.html
+    .replace('<!--WK_NOTICE-->', () => notice)                 // function form: a "$" in a name stays as typed
+    .replace('__WK_SEARCH__', () => escapeHtml(weeklySearch));
 }
 
 function buildWeeklyDeliveredCardHtml() {
@@ -2618,29 +2633,31 @@ function buildWeeklyDeliveredCardHtml() {
   const allChecked = false;
   const cbStyle = 'width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary);';
 
+  const COLS = 8;
   const body = orderCount === 0
-    ? `<tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">${weeklyColorFilter ? 'No orders under ' + escapeHtml(weeklyColorFilter) + '.' : 'No colored (day-assigned) orders yet. Pick a day on an order in the log above and it will move here.'}</td></tr>`
+    ? `<tr><td colspan="${COLS}" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">${weeklyColorFilter ? 'No orders waiting under ' + escapeHtml(weeklyColorFilter) + '.' : 'No colored orders waiting for delivery. Pick a day on an order in the log above and it will move here.'}</td></tr>`
     : [...days.entries()].map(([d, orders]) => {
-        
         return `
-        <tr><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+        <tr class="wk-dh" data-date="${escapeHtml(d)}"><td colspan="${COLS}" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
           <label style="display: inline-flex; align-items: center; gap: 0.6rem; cursor: pointer; margin: 0;">
-            <input type="checkbox" class="wk-day" data-date="${escapeHtml(d)}" style="${cbStyle}" ${''} onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders on this date" />
-            <span>${d ? escapeHtml(formatLongYmd(d, true)) : 'No date'} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span></span>
+            <input type="checkbox" class="wk-day" data-date="${escapeHtml(d)}" style="${cbStyle}" onchange="weeklyToggleDay('${escapeHtml(d)}', this.checked)" aria-label="Select all orders received on this date" />
+            <span>Received ${d ? escapeHtml(formatLongYmd(d, true)) : '(no date)'} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${orders.length} order${orders.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(orders.reduce((s, o) => s + o.orderTotal, 0))}</span></span>
           </label>
         </td></tr>
         ${orders.map(o => {
+          const t = o.txn;
           const lines = o.lines.length ? o.lines : [{ name: 'No items recorded', qty: 0, amount: 0 }];
-          const checked = false;
+          const q = [t.customerName, t.barangay, fmtReceipt(t.receiptNo)].join(' ').toLowerCase().replace(/\s+/g, ' ');
           return lines.map((l, i) => `
-            <tr class="txn-row ${o.txn.weekDay ? 'day-row-' + o.txn.weekDay.toLowerCase() : ''}">
-              <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" class="wk-cb" data-id="${o.txn.id}" data-date="${escapeHtml(d)}" style="${cbStyle}" ${checked ? 'checked' : ''} onchange="weeklyToggleOne('${o.txn.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(o.txn.receiptNo))}" />` : ''}</td>
+            <tr class="txn-row wk-o ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" data-oid="${t.id}" data-date="${escapeHtml(d)}" data-q="${escapeHtml(q)}">
+              <td style="vertical-align: top; width: 34px;">${i === 0 ? `<input type="checkbox" class="wk-cb" data-id="${t.id}" data-date="${escapeHtml(d)}" style="${cbStyle}" onchange="weeklyToggleOne('${t.id}', this.checked)" aria-label="Select order ${escapeHtml(fmtReceipt(t.receiptNo))}" />` : ''}</td>
               <td style="vertical-align: top; white-space: nowrap;">${i === 0 ? escapeHtml(formatDateMMDDYY(d)) : ''}</td>
-              <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(fmtReceipt(o.txn.receiptNo)) : ''}</td>
-              <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(o.txn.customerName || 'Walk-in')}</div>${o.txn.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(o.txn.barangay)}</div>` : ''}` : ''}</td>
+              <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${i === 0 ? escapeHtml(fmtReceipt(t.receiptNo)) : ''}</td>
+              <td style="vertical-align: top;">${i === 0 ? `<div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(t.customerName || 'Walk-in')}</div>${t.barangay ? `<div style="font-size: 0.73rem; color: var(--text-muted);">Brgy: ${escapeHtml(t.barangay)}</div>` : ''}` : ''}</td>
               <td style="font-size: 0.82rem; vertical-align: top;">${escapeHtml(l.name)}</td>
               <td style="text-align: center; font-weight: 700; vertical-align: top;">${l.qty}</td>
               <td style="text-align: right; font-weight: 800; vertical-align: top;">${i === 0 ? '₱' + fmtMoney(o.orderTotal) : ''}</td>
+              <td style="vertical-align: top;">${i === 0 ? `<input type="date" class="checker-select" style="margin-top: 0; min-width: 130px;" onchange="weeklySetDelivered('${t.id}', this)" aria-label="Date delivered, ${escapeHtml(t.customerName || 'receipt ' + fmtReceipt(t.receiptNo))}" title="Enter the date delivered to move this order to the DELIVERED tab" />` : ''}</td>
             </tr>`).join('');
         }).join('')}
       `;
@@ -2656,9 +2673,13 @@ function buildWeeklyDeliveredCardHtml() {
             <i data-lucide="truck" style="width: 17px; height: 17px; color: var(--primary);"></i>
             <span>Weekly Delivered Medicines</span>
           </h4>
-          <div style="font-size: 0.75rem; color: var(--text-muted);">Colored orders, grouped by Date Delivered (newest first) &middot; kept until you remove them &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">Colored orders waiting for delivery, grouped by date received (newest first) &middot; enter the Date Delivered to move an order to the DELIVERED tab &middot; <strong>${orderCount}</strong> order${orderCount === 1 ? '' : 's'} &middot; ${totalQty.toLocaleString()} units &middot; <strong>₱${fmtMoney(totalAmount)}</strong></div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+          <div style="position: relative;">
+            <i data-lucide="search" style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;"></i>
+            <input type="search" id="wk-search" class="form-input" value="__WK_SEARCH__" oninput="weeklySetSearch(this.value)" placeholder="Search patient name…" autocomplete="off" aria-label="Search patient name in Weekly Delivered" style="padding: 0.4rem 0.6rem 0.4rem 1.9rem; font-size: 0.82rem; width: 210px;" />
+          </div>
           <select class="day-select ${weeklyColorFilter ? 'day-' + weeklyColorFilter.toLowerCase() : ''}" onchange="handleWeeklyColorFilter(this.value)" aria-label="Show orders by color">
             <option value="" ${weeklyColorFilter ? '' : 'selected'}>ALL COLORS</option>
             ${WEEK_DAYS.map(d => `<option class="day-${d.toLowerCase()}" value="${d}" ${weeklyColorFilter === d ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}
@@ -2672,42 +2693,97 @@ function buildWeeklyDeliveredCardHtml() {
           ${btn('Download All', 'download', 'exportWeeklyDeliveredExcel(false)', '', `background: var(--brand-charcoal); ${orderCount ? '' : 'opacity: 0.45; pointer-events: none;'}`)}
         </div>
       </div>
+      <!--WK_NOTICE-->
       <div style="max-height: 520px; overflow: auto;">
         <table class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2;">
             <tr style="background: var(--bg-subtle);">
               <th style="width: 34px;"></th>
-              <th>Date Delivered</th>
+              <th>Date Received</th>
               <th>Receipt No.</th>
               <th>Customer / Barangay</th>
               <th>Medicine (Generic / Brand)</th>
-              <th style="text-align: center;">Qty Delivered</th>
+              <th style="text-align: center;">Qty</th>
               <th style="text-align: right;">Total Amount</th>
+              <th>Date Delivered</th>
             </tr>
           </thead>
-          <tbody>${body}</tbody>
+          <tbody>${body}<tr id="wk-nomatch" style="display: none;"><td colspan="${COLS}" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No patient in this card matches your search.</td></tr></tbody>
         </table>
       </div>
     </div>
   `;
 }
 
+// Patient search hides rows in place (no page redraw), so typing stays instant and keeps the cursor.
+// Ticks on hidden orders are kept, so staff can search several patients and tick each one.
+function weeklyApplySearch() {
+  const card = document.getElementById('weeklyDeliveredCard');
+  if (!card) return;
+  const words = weeklySearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shownDates = new Set();
+  let shown = 0;
+  card.querySelectorAll('tr.wk-o').forEach(tr => {
+    const hit = words.every(w => tr.dataset.q.includes(w));
+    tr.style.display = hit ? '' : 'none';
+    if (hit) { shownDates.add(tr.dataset.date); shown++; }
+  });
+  card.querySelectorAll('tr.wk-dh').forEach(tr => { tr.style.display = shownDates.has(tr.dataset.date) ? '' : 'none'; });
+  const none = document.getElementById('wk-nomatch');
+  if (none) none.style.display = words.length && !shown && card.querySelector('tr.wk-o') ? '' : 'none';
+}
+const weeklyVisibleBoxes = () => [...document.querySelectorAll('#weeklyDeliveredCard .wk-cb')]
+  .filter(cb => cb.closest('tr').style.display !== 'none');
+
+window.weeklySetSearch = function (value) {
+  weeklySearch = value || '';
+  weeklyApplySearch();
+  weeklySyncUi();
+};
+
+// Typing the Date Delivered moves the order to the DELIVERED tab (day color kept)
+window.weeklySetDelivered = function (txnId, input) {
+  const value = input.value;
+  // Typing the year fires "change" at 0002, 0020, 0202 ... wait until it is a real year
+  const year = Number(value.slice(0, 4));
+  const thisYear = Number(DateFilter.today().slice(0, 4));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || year < 2000 || year > thisYear + 1) return;
+  const txn = window.pharmacyStore.getTransactions().find(t => t.id === txnId);
+  window.pharmacyStore.setTransactionDelivered(txnId, value);
+  weeklySelected.delete(txnId);
+  weeklyNotice = { name: (txn && txn.customerName) || 'The order', date: value };
+  rerenderLogsKeepScroll();
+};
+window.weeklyOpenDelivered = function () {
+  if (weeklyNotice) txnDeliveredRange = { from: weeklyNotice.date, to: weeklyNotice.date };
+  weeklyNotice = null;
+  switchTxnTab('DELIVERED');
+};
+window.weeklyDismissNotice = function () {
+  weeklyNotice = null;
+  rerenderLogsKeepScroll();
+};
+
 // Selection changes only touch the checkboxes and buttons (no page redraw), so ticking stays instant
 function weeklySyncUi() {
+  if (!document.getElementById('weeklyDeliveredCard')) return;
+  weeklyApplySearch();
   const boxes = [...document.querySelectorAll('#weeklyDeliveredCard .wk-cb')];
-  if (!boxes.length && !document.getElementById('weeklyDeliveredCard')) return;
+  // Forget ticks on orders that left the card (delivered, deleted, other color); hidden by the search is kept
   const live = new Set(boxes.map(cb => cb.dataset.id));
   [...weeklySelected].forEach(id => { if (!live.has(id)) weeklySelected.delete(id); });
+  boxes.forEach(cb => { cb.checked = weeklySelected.has(cb.dataset.id); });
+  // Day and "Select all" boxes describe what is visible right now
+  const visible = weeklyVisibleBoxes();
   const byDate = new Map();
-  boxes.forEach(cb => {
-    cb.checked = weeklySelected.has(cb.dataset.id);
+  visible.forEach(cb => {
     if (!byDate.has(cb.dataset.date)) byDate.set(cb.dataset.date, true);
     if (!cb.checked) byDate.set(cb.dataset.date, false);
   });
   document.querySelectorAll('#weeklyDeliveredCard .wk-day').forEach(cb => { cb.checked = byDate.get(cb.dataset.date) === true; });
-  const n = boxes.filter(cb => cb.checked).length;
+  const n = weeklySelected.size;
   const all = document.getElementById('wk-all');
-  if (all) all.checked = boxes.length > 0 && n === boxes.length;
+  if (all) all.checked = visible.length > 0 && visible.every(cb => cb.checked);
   const count = document.getElementById('wk-count');
   if (count) count.textContent = n + ' selected';
   ['wk-save', 'wk-del'].forEach(id => {
@@ -2725,15 +2801,15 @@ window.weeklyToggleOne = function (id, on) {
   weeklySyncUi();
 };
 window.weeklyToggleDay = function (dateKey, on) {
-  document.querySelectorAll('#weeklyDeliveredCard .wk-cb').forEach(cb => {
+  weeklyVisibleBoxes().forEach(cb => {
     if (cb.dataset.date !== dateKey) return;
     if (on) weeklySelected.add(cb.dataset.id); else weeklySelected.delete(cb.dataset.id);
   });
   weeklySyncUi();
 };
+// With a search typed, only the patients shown are ticked / unticked
 window.weeklyToggleAll = function (on) {
-  weeklySelected.clear();
-  if (on) document.querySelectorAll('#weeklyDeliveredCard .wk-cb').forEach(cb => weeklySelected.add(cb.dataset.id));
+  weeklyVisibleBoxes().forEach(cb => { if (on) weeklySelected.add(cb.dataset.id); else weeklySelected.delete(cb.dataset.id); });
   weeklySyncUi();
 };
 window.weeklyDeleteSelected = function () {
