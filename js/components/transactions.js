@@ -2267,6 +2267,12 @@ function renderDeliveredTabHtml(allTxns) {
   const rowHtml = t => `
     <tr class="txn-row dlv-o ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" data-date="${escapeHtml(t.deliveryDate)}" data-amt="${Number(t.netTotal) || 0}" data-q="${escapeHtml(searchText(t))}">
       <td style="vertical-align: top;">${formatDateMMDDYY(t.date)}<div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.time || '')}</div></td>
+      <td style="vertical-align: top;">
+        <select class="day-select ${t.weekDay ? 'day-' + t.weekDay.toLowerCase() : ''}" onchange="handleDeliveredDayChange('${t.id}', this.value)" aria-label="Day of the week for receipt ${escapeHtml(t.receiptNo || '')}">
+          <option value="">Select day</option>
+          ${WEEK_DAYS.map(d => `<option class="day-${d.toLowerCase()}" value="${d}" ${t.weekDay === d ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}
+        </select>
+      </td>
       <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${escapeHtml(fmtReceipt(t.receiptNo))}</td>
       <td style="vertical-align: top;">
         <div style="font-weight: 700; color: var(--brand-charcoal);">${escapeHtml(t.customerName || 'Walk-in')}</div>
@@ -2301,11 +2307,12 @@ function renderDeliveredTabHtml(allTxns) {
     </div>
 
     <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
-      <div style="max-height: 560px; overflow: auto;">
+      <div id="dlv-scroll" style="max-height: 560px; overflow: auto;">
         <table id="dlv-table" class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2;">
             <tr style="background: var(--bg-subtle);">
               <th>Date Received</th>
+              <th>Day</th>
               <th>Receipt No.</th>
               <th>Customer / Barangay</th>
               <th>Medicines Supplied</th>
@@ -2315,20 +2322,30 @@ function renderDeliveredTabHtml(allTxns) {
           </thead>
           <tbody>
             ${list.length === 0 ? `
-              <tr><td colspan="6" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered in this date range.</td></tr>
+              <tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered in this date range.</td></tr>
             ` : [...groups.entries()].map(([d, txns]) => `
-              <tr class="dlv-dh" data-date="${escapeHtml(d)}"><td colspan="6" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+              <tr class="dlv-dh" data-date="${escapeHtml(d)}"><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
                 ${escapeHtml(longDay(d))} <span class="dlv-daysum" style="font-weight: 600; color: var(--text-muted);">&middot; ${txns.length} order${txns.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(txns.reduce((x, t) => x + (Number(t.netTotal) || 0), 0))}</span>
               </td></tr>
               ${txns.map(rowHtml).join('')}
             `).join('')}
-            <tr id="dlv-nomatch" style="display: none;"><td colspan="6" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No delivered order in this date range matches your search. Try a wider date filter.</td></tr>
+            <tr id="dlv-nomatch" style="display: none;"><td colspan="7" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No delivered order in this date range matches your search. Try a wider date filter.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
   `;
 }
+
+// Lets staff add a missed day / color to an order that is already delivered
+window.handleDeliveredDayChange = function (txnId, day) {
+  const top = document.getElementById('dlv-scroll')?.scrollTop || 0;
+  window.pharmacyStore.setTransactionDay(txnId, day);
+  renderTransactionsView(document.getElementById('main-content'));
+  deliveredApplySearch(); // hide non-matches before restoring the scroll position
+  const fresh = document.getElementById('dlv-scroll');
+  if (fresh) fresh.scrollTop = top;
+};
 
 window.handleTxnDayChange = function (txnId, select) {
   select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
