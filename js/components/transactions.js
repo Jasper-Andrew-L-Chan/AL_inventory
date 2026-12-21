@@ -606,7 +606,6 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Receipt No.</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Encoder</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Medicines Supplied</th>
-              <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700;">Date Delivered</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: right;">Total Amount</th>
               <th style="background: var(--bg-subtle); color: var(--brand-charcoal); font-weight: 700; text-align: center;">Action</th>
             </tr>
@@ -620,7 +619,6 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
               <td><input type="text" id="txnSearchInput_receipt" placeholder="Search ref..." value="${escapeHtml(txnSearchFilters.receipt || '')}" oninput="updateTxnFilter('receipt', this.value)" class="table-search-input" style="width: 100px;" /></td>
               <td><input type="text" id="txnSearchInput_encoder" placeholder="Search encoder..." value="${escapeHtml(txnSearchFilters.encoder || '')}" oninput="updateTxnFilter('encoder', this.value)" class="table-search-input" style="width: 110px;" /></td>
               <td><input type="text" id="txnSearchInput_items" placeholder="Search medicines..." value="${escapeHtml(txnSearchFilters.items || '')}" oninput="updateTxnFilter('items', this.value)" class="table-search-input" style="width: 180px;" /></td>
-              <td></td>
               <td><input type="text" id="txnSearchInput_total" placeholder="Search ₱..." value="${escapeHtml(txnSearchFilters.total || '')}" oninput="updateTxnFilter('total', this.value)" class="table-search-input" style="width: 80px; text-align: right;" /></td>
               <td style="text-align: center;">
                 ${Object.values(txnSearchFilters).some(v => v && String(v).trim() !== '') ? `
@@ -634,7 +632,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           <tbody>
             ${totalTxnCount === 0 ? `
               <tr>
-                <td colspan="11" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+                <td colspan="10" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
                   <div style="margin-bottom: 0.5rem; display: flex; justify-content: center;">
                     <i data-lucide="refresh-cw" style="width: 36px; height: 36px; color: var(--border-color);"></i>
                   </div>
@@ -738,9 +736,6 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
         }).join('')}
                       </div>
                     </td>
-                    <td style="vertical-align: top; padding-top: 0.75rem;">
-                      <input type="date" class="checker-select" style="margin-top: 0; min-width: 130px;" value="${escapeHtml(t.deliveryDate || '')}" onchange="handleTxnDeliveredChange('${t.id}', this.value)" aria-label="Date delivered, receipt ${escapeHtml(t.receiptNo || '')}" />
-                    </td>
                     <td style="text-align: right; font-weight: 800; font-size: 0.95rem; color: var(--text-main);">
                       ₱${fmtMoney(Number(t.netTotal))}
                       ${isRefunded ? '<div style="font-size: 0.68rem; color: #ef4444;">VOIDED / RESTOCKED</div>' : ''}
@@ -777,7 +772,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
                   <!-- Expanded Details Row -->
                   ${isExpanded ? `
                     <tr style="background: var(--bg-subtle);">
-                      <td colspan="11" style="padding: 1rem 1.5rem;">
+                      <td colspan="10" style="padding: 1rem 1.5rem;">
                         <div style="border-left: 3px solid var(--primary); padding-left: 1rem;">
                           <h4 style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-main);">
                             Transaction Breakdown: ${escapeHtml(fmtReceipt(t.receiptNo))} (${formatDateMMDDYY(t.date)} ${t.time})
@@ -880,7 +875,7 @@ function renderLogsTabHtml(filteredTxns, totalTxnCount, totalTxnPages, startTxnI
           groupedHtml += `
                     <!-- Barangay Group Heading Banner -->
                     <tr class="brgy-group-header-row ${isUnspecified ? '' : 'brgy-active'}">
-                      <td colspan="11" style="padding: 0.65rem 1rem;">
+                      <td colspan="10" style="padding: 0.65rem 1rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <span class="brgy-group-icon">
@@ -2222,6 +2217,40 @@ function deliveredInRange(allTxns, r) {
     && (!r.from || t.deliveryDate >= r.from) && (!r.to || t.deliveryDate <= r.to));
 }
 
+let deliveredSearch = ''; // patient / barangay / receipt search in the DELIVERED tab
+
+// Hides rows in place (no page redraw), so typing stays instant and keeps the cursor
+function deliveredApplySearch() {
+  const box = document.getElementById('dlv-table');
+  if (!box) return;
+  const words = deliveredSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const days = new Map(); // date -> { n, amt } of the visible orders
+  let n = 0, amt = 0;
+  box.querySelectorAll('tr.dlv-o').forEach(tr => {
+    const hit = words.every(w => tr.dataset.q.includes(w));
+    tr.style.display = hit ? '' : 'none';
+    if (!hit) return;
+    const day = days.get(tr.dataset.date) || { n: 0, amt: 0 };
+    day.n++; day.amt += Number(tr.dataset.amt);
+    days.set(tr.dataset.date, day);
+    n++; amt += Number(tr.dataset.amt);
+  });
+  const orders = count => `${count} order${count === 1 ? '' : 's'}`;
+  box.querySelectorAll('tr.dlv-dh').forEach(tr => {
+    const day = days.get(tr.dataset.date);
+    tr.style.display = day ? '' : 'none';
+    if (day) tr.querySelector('.dlv-daysum').innerHTML = `&middot; ${orders(day.n)} &middot; ₱${fmtMoney(day.amt)}`;
+  });
+  const total = document.getElementById('dlv-total');
+  if (total) total.innerHTML = `<strong>${n}</strong> order${n === 1 ? '' : 's'} delivered &middot; <strong>₱${fmtMoney(amt)}</strong>`;
+  const none = document.getElementById('dlv-nomatch');
+  if (none) none.style.display = words.length && !n && box.querySelector('tr.dlv-o') ? '' : 'none';
+}
+window.deliveredSetSearch = function (value) {
+  deliveredSearch = value || '';
+  deliveredApplySearch();
+};
+
 function renderDeliveredTabHtml(allTxns) {
   const range = getTxnDeliveredRange();
   const list = deliveredInRange(allTxns, range)
@@ -2232,8 +2261,11 @@ function renderDeliveredTabHtml(allTxns) {
   list.forEach(t => { if (!groups.has(t.deliveryDate)) groups.set(t.deliveryDate, []); groups.get(t.deliveryDate).push(t); });
   const longDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) + ', ' + formatDateMMDDYY(d);
 
+  const searchText = t => [t.customerName || 'Walk-in', t.barangay, fmtReceipt(t.receiptNo)].join(' ').toLowerCase().replace(/\s+/g, ' ');
+  queueMicrotask(deliveredApplySearch); // keep the search applied after every redraw
+
   const rowHtml = t => `
-    <tr class="txn-row ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}">
+    <tr class="txn-row dlv-o ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" data-date="${escapeHtml(t.deliveryDate)}" data-amt="${Number(t.netTotal) || 0}" data-q="${escapeHtml(searchText(t))}">
       <td style="vertical-align: top;">${formatDateMMDDYY(t.date)}<div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.time || '')}</div></td>
       <td style="font-family: monospace; font-weight: 700; vertical-align: top;">${escapeHtml(fmtReceipt(t.receiptNo))}</td>
       <td style="vertical-align: top;">
@@ -2259,14 +2291,18 @@ function renderDeliveredTabHtml(allTxns) {
         <i data-lucide="download" style="width: 15px; height: 15px;"></i>
         <span>Download Excel</span>
       </button>
-      <div style="margin-left: auto; font-size: 0.8rem; color: var(--text-muted);">
+      <div style="position: relative;">
+        <i data-lucide="search" style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;"></i>
+        <input type="search" id="dlv-search" class="form-input" value="${escapeHtml(deliveredSearch)}" oninput="deliveredSetSearch(this.value)" placeholder="Search patient, barangay, receipt…" autocomplete="off" aria-label="Search delivered orders" style="padding: 0.4rem 0.6rem 0.4rem 1.9rem; font-size: 0.82rem; width: 260px;" />
+      </div>
+      <div id="dlv-total" style="margin-left: auto; font-size: 0.8rem; color: var(--text-muted);">
         <strong>${list.length}</strong> order${list.length === 1 ? '' : 's'} delivered &middot; <strong>₱${fmtMoney(total)}</strong>
       </div>
     </div>
 
     <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 1.5rem;">
       <div style="max-height: 560px; overflow: auto;">
-        <table class="data-table" style="margin: 0;">
+        <table id="dlv-table" class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2;">
             <tr style="background: var(--bg-subtle);">
               <th>Date Received</th>
@@ -2281,11 +2317,12 @@ function renderDeliveredTabHtml(allTxns) {
             ${list.length === 0 ? `
               <tr><td colspan="6" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered in this date range.</td></tr>
             ` : [...groups.entries()].map(([d, txns]) => `
-              <tr><td colspan="6" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
-                ${escapeHtml(longDay(d))} <span style="font-weight: 600; color: var(--text-muted);">&middot; ${txns.length} order${txns.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(txns.reduce((x, t) => x + (Number(t.netTotal) || 0), 0))}</span>
+              <tr class="dlv-dh" data-date="${escapeHtml(d)}"><td colspan="6" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+                ${escapeHtml(longDay(d))} <span class="dlv-daysum" style="font-weight: 600; color: var(--text-muted);">&middot; ${txns.length} order${txns.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(txns.reduce((x, t) => x + (Number(t.netTotal) || 0), 0))}</span>
               </td></tr>
               ${txns.map(rowHtml).join('')}
             `).join('')}
+            <tr id="dlv-nomatch" style="display: none;"><td colspan="6" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No delivered order in this date range matches your search. Try a wider date filter.</td></tr>
           </tbody>
         </table>
       </div>
