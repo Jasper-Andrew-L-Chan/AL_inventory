@@ -198,7 +198,7 @@ function renderTransactionsView(container) {
     });
   }
   const filteredTxns = allTxns.filter(t => {
-    if (t.weekDay) return false; // colored orders live in the Weekly Delivered card
+    if (t.weekDay && t.status !== 'Refunded') return false; // colored orders live in the Weekly Delivered card
     if (txnSearchFilters.date) {
       const q = txnSearchFilters.date.trim().toLowerCase();
       const rawDate = String(t.date || '').toLowerCase();
@@ -2202,7 +2202,17 @@ window.handleTxnInsulinChange = function (txnId, select) {
   rerenderLogsKeepScroll();
 };
 
+// A real delivery date: YYYY-MM-DD with a year from 2000 to next year.
+// Typing the year fires "change" at 0002, 0020, 0202 ... those must never count as delivered.
+function isRealDeliveryDate(v) {
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(String(v || ''));
+  if (!m) return false;
+  const y = Number(m[1]);
+  return y >= 2000 && y <= Number(DateFilter.today().slice(0, 4)) + 1;
+}
+
 window.handleTxnDeliveredChange = function (txnId, value) {
+  if (value && !isRealDeliveryDate(value)) return; // still typing the year
   window.pharmacyStore.setTransactionDelivered(txnId, value);
   rerenderLogsKeepScroll();
 };
@@ -2213,7 +2223,7 @@ function getTxnDeliveredRange() {
   return txnDeliveredRange;
 }
 function deliveredInRange(allTxns, r) {
-  return allTxns.filter(t => t.deliveryDate && t.status !== 'Refunded'
+  return allTxns.filter(t => isRealDeliveryDate(t.deliveryDate) && t.status !== 'Refunded'
     && (!r.from || t.deliveryDate >= r.from) && (!r.to || t.deliveryDate <= r.to));
 }
 
@@ -2227,7 +2237,8 @@ function deliveredApplySearch() {
   const days = new Map(); // date -> { n, amt } of the visible orders
   let n = 0, amt = 0;
   box.querySelectorAll('tr.dlv-o').forEach(tr => {
-    const hit = words.every(w => tr.dataset.q.includes(w));
+    // A search looks through every delivered order, so nobody can hide outside the date filter
+    const hit = words.length ? words.every(w => tr.dataset.q.includes(w)) : tr.dataset.in === '1';
     tr.style.display = hit ? '' : 'none';
     if (!hit) return;
     const day = days.get(tr.dataset.date) || { n: 0, amt: 0 };
@@ -2242,9 +2253,11 @@ function deliveredApplySearch() {
     if (day) tr.querySelector('.dlv-daysum').innerHTML = `&middot; ${orders(day.n)} &middot; ₱${fmtMoney(day.amt)}`;
   });
   const total = document.getElementById('dlv-total');
-  if (total) total.innerHTML = `<strong>${n}</strong> order${n === 1 ? '' : 's'} delivered &middot; <strong>₱${fmtMoney(amt)}</strong>`;
+  if (total) total.innerHTML = `<strong>${n}</strong> order${n === 1 ? '' : 's'} ${words.length ? 'found (all dates)' : 'delivered'} &middot; <strong>₱${fmtMoney(amt)}</strong>`;
   const none = document.getElementById('dlv-nomatch');
-  if (none) none.style.display = words.length && !n && box.querySelector('tr.dlv-o') ? '' : 'none';
+  if (none) none.style.display = words.length && !n ? '' : 'none';
+  const empty = document.getElementById('dlv-empty');
+  if (empty) empty.style.display = !words.length && !n ? '' : 'none';
 }
 window.deliveredSetSearch = function (value) {
   deliveredSearch = value || '';
@@ -2253,19 +2266,22 @@ window.deliveredSetSearch = function (value) {
 
 function renderDeliveredTabHtml(allTxns) {
   const range = getTxnDeliveredRange();
-  const list = deliveredInRange(allTxns, range)
-    .sort((a, b) => a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0);
+  const list = deliveredInRange(allTxns, range);
+  const inRange = new Set(list.map(t => t.id));
   const total = list.reduce((sum, t) => sum + (Number(t.netTotal) || 0), 0);
+  // Every delivered order is drawn (out-of-range ones hidden) so the search can find any of them
+  const everyDelivered = deliveredInRange(allTxns, {})
+    .sort((a, b) => a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0);
 
   const groups = new Map();
-  list.forEach(t => { if (!groups.has(t.deliveryDate)) groups.set(t.deliveryDate, []); groups.get(t.deliveryDate).push(t); });
+  everyDelivered.forEach(t => { if (!groups.has(t.deliveryDate)) groups.set(t.deliveryDate, []); groups.get(t.deliveryDate).push(t); });
   const longDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) + ', ' + formatDateMMDDYY(d);
 
   const searchText = t => [t.customerName || 'Walk-in', t.barangay, fmtReceipt(t.receiptNo)].join(' ').toLowerCase().replace(/\s+/g, ' ');
   queueMicrotask(deliveredApplySearch); // keep the search applied after every redraw
 
   const rowHtml = t => `
-    <tr class="txn-row dlv-o ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" data-date="${escapeHtml(t.deliveryDate)}" data-amt="${Number(t.netTotal) || 0}" data-q="${escapeHtml(searchText(t))}">
+    <tr class="txn-row dlv-o ${t.weekDay ? 'day-row-' + t.weekDay.toLowerCase() : ''}" data-date="${escapeHtml(t.deliveryDate)}" data-in="${inRange.has(t.id) ? 1 : 0}" data-amt="${Number(t.netTotal) || 0}" data-q="${escapeHtml(searchText(t))}" ${inRange.has(t.id) ? '' : 'style="display: none;"'}>
       <td style="vertical-align: top;">${formatDateMMDDYY(t.date)}<div style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.time || '')}</div></td>
       <td style="vertical-align: top;">
         <select class="day-select ${t.weekDay ? 'day-' + t.weekDay.toLowerCase() : ''}" onchange="handleDeliveredDayChange('${t.id}', this.value)" aria-label="Day of the week for receipt ${escapeHtml(t.receiptNo || '')}">
@@ -2299,7 +2315,7 @@ function renderDeliveredTabHtml(allTxns) {
       </button>
       <div style="position: relative;">
         <i data-lucide="search" style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;"></i>
-        <input type="search" id="dlv-search" class="form-input" value="${escapeHtml(deliveredSearch)}" oninput="deliveredSetSearch(this.value)" placeholder="Search patient, barangay, receipt…" autocomplete="off" aria-label="Search delivered orders" style="padding: 0.4rem 0.6rem 0.4rem 1.9rem; font-size: 0.82rem; width: 260px;" />
+        <input type="search" id="dlv-search" class="form-input" value="${escapeHtml(deliveredSearch)}" oninput="deliveredSetSearch(this.value)" placeholder="Search patient, barangay, receipt (all dates)…" autocomplete="off" aria-label="Search all delivered orders" style="padding: 0.4rem 0.6rem 0.4rem 1.9rem; font-size: 0.82rem; width: 260px;" />
       </div>
       <div id="dlv-total" style="margin-left: auto; font-size: 0.8rem; color: var(--text-muted);">
         <strong>${list.length}</strong> order${list.length === 1 ? '' : 's'} delivered &middot; <strong>₱${fmtMoney(total)}</strong>
@@ -2321,15 +2337,14 @@ function renderDeliveredTabHtml(allTxns) {
             </tr>
           </thead>
           <tbody>
-            ${list.length === 0 ? `
-              <tr><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered in this date range.</td></tr>
-            ` : [...groups.entries()].map(([d, txns]) => `
-              <tr class="dlv-dh" data-date="${escapeHtml(d)}"><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
+            <tr id="dlv-empty" ${list.length ? 'style="display: none;"' : ''}><td colspan="7" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">No orders were marked as delivered in this date range. Type a patient name in the search to look through all dates.</td></tr>
+            ${[...groups.entries()].map(([d, txns]) => `
+              <tr class="dlv-dh" data-date="${escapeHtml(d)}" ${txns.some(t => inRange.has(t.id)) ? '' : 'style="display: none;"'}><td colspan="7" style="background: var(--bg-subtle); font-weight: 800; color: var(--brand-charcoal); padding: 0.55rem 0.9rem;">
                 ${escapeHtml(longDay(d))} <span class="dlv-daysum" style="font-weight: 600; color: var(--text-muted);">&middot; ${txns.length} order${txns.length === 1 ? '' : 's'} &middot; ₱${fmtMoney(txns.reduce((x, t) => x + (Number(t.netTotal) || 0), 0))}</span>
               </td></tr>
               ${txns.map(rowHtml).join('')}
             `).join('')}
-            <tr id="dlv-nomatch" style="display: none;"><td colspan="7" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No delivered order in this date range matches your search. Try a wider date filter.</td></tr>
+            <tr id="dlv-nomatch" style="display: none;"><td colspan="7" style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">No delivered order matches your search. If the patient has a day color but no Date Delivered yet, look in Weekly Delivered Medicines (IN - OUT LOGS tab).</td></tr>
           </tbody>
         </table>
       </div>
@@ -2351,9 +2366,66 @@ window.handleTxnDayChange = function (txnId, select) {
   select.className = 'day-select' + (select.value ? ' day-' + select.value.toLowerCase() : '');
   const row = select.closest('tr');
   row.className = 'txn-row' + (select.value ? ' day-row-' + select.value.toLowerCase() : '');
-  window.pharmacyStore.setTransactionDay(txnId, select.value);
-  renderTransactionsView(document.getElementById('main-content')); // move the order into / out of the Weekly Delivered card
+  // Flow: color in the log -> Weekly Delivered card -> Date Delivered -> DELIVERED tab.
+  // An old Date Delivered (typed in the removed log column) would skip the card, so it is cleared here.
+  const txn = window.pharmacyStore.getTransactions().find(t => t.id === txnId);
+  const set = { weekDay: select.value };
+  if (select.value && txn && txn.deliveryDate) set.deliveryDate = '';
+  window.pharmacyStore.patchTransaction(txnId, set);
+  rerenderLogsKeepScroll(); // move the order into / out of the Weekly Delivered card
+  if (select.value && txn) {
+    // The order leaves this table: say where it went and bring it into view in the card
+    weeklyRevealRow(txnId, false);
+    showWeeklyMovedToast(txn, select.value);
+  }
 };
+
+// Finds an order in the Weekly card, clears a color filter / search that hides it, scrolls to it and highlights it
+function weeklyRevealRow(txnId, scrollPage) {
+  weeklySyncUi(); // apply the search now (it normally runs just after the redraw)
+  let rows = document.querySelectorAll(`#weeklyDeliveredCard tr.wk-o[data-oid="${txnId}"]`);
+  if (!rows.length && weeklyColorFilter) {           // hidden by the color filter: show all colors
+    weeklyColorFilter = '';
+    rerenderLogsKeepScroll();
+    rows = document.querySelectorAll(`#weeklyDeliveredCard tr.wk-o[data-oid="${txnId}"]`);
+  }
+  if (!rows.length) return false;
+  if (rows[0].style.display === 'none') {            // hidden by the patient search: clear it
+    weeklySearch = '';
+    const box = document.getElementById('wk-search');
+    if (box) box.value = '';
+    weeklySyncUi();
+  }
+  const scroller = document.getElementById('wk-scroll');
+  if (scroller) scroller.scrollTop += rows[0].getBoundingClientRect().top - scroller.getBoundingClientRect().top - 44;
+  if (scrollPage) {
+    const card = document.getElementById('weeklyDeliveredCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  rows.forEach(tr => tr.querySelectorAll('td').forEach(td => {
+    td.style.boxShadow = 'inset 0 2px 0 #ff5a00, inset 0 -2px 0 #ff5a00';
+    setTimeout(() => { td.style.boxShadow = ''; }, 6000);
+  }));
+  return true;
+}
+
+function showWeeklyMovedToast(txn, day) {
+  document.getElementById('wk-moved-toast')?.remove();
+  const received = weeklyDateKey(txn);
+  const el = document.createElement('div');
+  el.id = 'wk-moved-toast';
+  el.setAttribute('role', 'status');
+  el.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9998;display:flex;align-items:center;gap:12px;' +
+    'background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:500 13px Inter,system-ui,sans-serif;max-width:92vw;';
+  el.innerHTML = `<span><strong>${escapeHtml(txn.customerName || 'The order')}</strong> (${escapeHtml(day.toUpperCase())}) moved to <strong>Weekly Delivered Medicines</strong>, under Received ${received ? escapeHtml(formatLongYmd(received)) : '(no date)'}.</span>
+    <button type="button" style="background:#ff5a00;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-weight:700;cursor:pointer;white-space:nowrap;">Show it</button>
+    <button type="button" aria-label="Close" style="background:none;border:none;color:#fff;font-size:18px;line-height:1;cursor:pointer;">×</button>`;
+  const [show, close] = el.querySelectorAll('button');
+  show.onclick = () => { el.remove(); weeklyRevealRow(txn.id, true); };
+  close.onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 12000);
+}
 
 // Same fills as the day dropdown, so the spreadsheet matches the screen
 const DAY_EXCEL_FILLS = { Monday: '93C47D', Tuesday: 'EA9CA9', Wednesday: 'E6B48A', Thursday: '7EA6E0', Friday: 'FFD966', Saturday: 'E5E7EB', Sunday: 'E5E7EB' };
@@ -2616,7 +2688,7 @@ function getWeeklyDeliveredData(onlyIds) {
   const seen = new Set();
   const orders = window.pharmacyStore.getTransactions().filter(t => {
     if (!t.weekDay || t.status === 'Refunded') return false;
-    if (t.deliveryDate) return false;                                // delivered: shown in the DELIVERED tab
+    if (isRealDeliveryDate(t.deliveryDate)) return false;            // delivered: shown in the DELIVERED tab
     if (weeklyColorFilter && t.weekDay !== weeklyColorFilter) return false;
     if (onlyIds && !onlyIds.has(t.id)) return false;
     if (seen.has(t.id)) return false;                                // never list an order twice
@@ -2748,7 +2820,7 @@ function buildWeeklyDeliveredCardHtml() {
         </div>
       </div>
       <!--WK_NOTICE-->
-      <div style="max-height: 520px; overflow: auto;">
+      <div id="wk-scroll" style="max-height: 520px; overflow: auto;">
         <table class="data-table" style="margin: 0;">
           <thead style="position: sticky; top: 0; z-index: 2;">
             <tr style="background: var(--bg-subtle);">
@@ -2799,9 +2871,7 @@ window.weeklySetSearch = function (value) {
 window.weeklySetDelivered = function (txnId, input) {
   const value = input.value;
   // Typing the year fires "change" at 0002, 0020, 0202 ... wait until it is a real year
-  const year = Number(value.slice(0, 4));
-  const thisYear = Number(DateFilter.today().slice(0, 4));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || year < 2000 || year > thisYear + 1) return;
+  if (!isRealDeliveryDate(value)) return;
   const txn = window.pharmacyStore.getTransactions().find(t => t.id === txnId);
   window.pharmacyStore.setTransactionDelivered(txnId, value);
   weeklySelected.delete(txnId);
